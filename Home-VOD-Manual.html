@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Home VOD Master User Manual</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #1e293b; line-height: 1.5; max-width: 820px; margin: 24px auto; padding: 0 18px; }
+  .banner { background: #1e3a8a; color: #ffffff; padding: 20px; border-radius: 10px; margin-bottom: 18px; }
+  .banner h1 { margin: 0 0 6px 0; font-size: 24px; }
+  h2 { color: #1d4ed8; border-bottom: 2px solid #93c5fd; padding-bottom: 4px; margin-top: 22px; }
+  .box { background: #eff6ff; border-left: 4px solid #2563eb; padding: 12px 14px; border-radius: 6px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th { background: #1e3a8a; color: #ffffff; text-align: left; padding: 8px; }
+  td { border: 1px solid #cbd5e1; padding: 8px; }
+  .code { font-family: monospace; background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="banner">
+  <h1>Home Movie &amp; TV Box (VOD) — Master User Manual</h1>
+  <p>A super-simple guide to watching movies, cartoons, and shows on any screen in your house.</p>
+</div>
+<h2>1. How Your Home Movie Box Works</h2>
+<p>Think of your Linux computer as a <b>giant digital toy box full of movies</b>. Instead of using slow internet, it sends videos straight through your home Wi-Fi to your Smart TV, phone, tablet, or laptop.</p>
+<div class="box"><b>Golden Rule:</b> Make sure your TV or phone is connected to the <b>same home Wi-Fi</b> as your Linux computer.</div>
+<h2>2. Your Magic Numbers &amp; Passwords</h2>
+<table>
+  <tr><th>What It Is</th><th>Magic Address / Value</th><th>What It Does</th></tr>
+  <tr><td><b>IPTV Server URL</b></td><td><span class="code">http://192.168.3.38:8080</span></td><td>Type this into Smart TV IPTV apps (Xtream Codes)</td></tr>
+  <tr><td><b>Username &amp; Password</b></td><td>User: <span class="code">abbas</span> | Pass: <span class="code">123</span></td><td>Unlocks your movie library inside IPTV apps</td></tr>
+  <tr><td><b>Cinema Web Player</b></td><td><span class="code">http://192.168.3.38:8093</span></td><td>Watch movies in Safari/Chrome without an app</td></tr>
+  <tr><td><b>Wi-Fi Uploader</b></td><td><span class="code">http://192.168.3.38:8094</span></td><td>Send videos from your phone to the server</td></tr>
+  <tr><td><b>M3U Playlist Link</b></td><td><span class="code">http://192.168.3</span></td><td>Direct playlist link for VLC or simple players</td></tr>
+</table>
+<h2>3. How to Watch on Any Screen</h2>
+<ul>
+  <li><b>On a Smart TV (IPTV Smarters, TiviMate, XCIPTV):</b> Pick <b>Login with Xtream Codes API</b>, enter Server URL <span class="code">http://192.168.3.38:8080</span>, Username <span class="code">abbas</span>, Password <span class="code">123</span>, and press <b>Add User</b>.</li>
+  <li><b>On a Phone or Tablet:</b> Click <b>QR Code</b> in the control panel and scan it with your phone camera, or open <span class="code">http://192.168.3.38:8093</span> in your browser.</li>
+</ul>
+<h2>4. How to Add New Movies &amp; Cartoons</h2>
+<ul>
+  <li><b>Drag &amp; Drop:</b> Put movies in <span class="code">~/media/Movies</span> and TV shows in <span class="code">~/media/Series/Show Name/Season 01</span>.</li>
+  <li><b>URL Downloader Tab:</b> Paste any web/YouTube video link, pick quality, and click <b>Start Download</b>.</li>
+  <li><b>Wi-Fi Uploader:</b> Open <span class="code">http://192.168.3.38:8094</span> on your phone to send videos straight to your PC.</li>
+  <li><b>USB Drive:</b> In <b>Media Library</b>, click <b>Link USB Drive</b> to stream from a flash drive.</li>
+</ul>
+<h2>5. Tour of the 5 Control Panel Tabs</h2>
+<table>
+  <tr><th>Tab Name</th><th>What You Can Do Inside</th></tr>
+  <tr><td><b>1. Dashboard</b></td><td>Start/restart servers, copy links, show QR code, generate posters, keep PC awake, and view logs.</td></tr>
+  <tr><td><b>2. Media Library</b></td><td>Search movies, play locally, delete videos, attach <span class="code">.srt</span> subtitles, auto-rename files, and remove duplicates.</td></tr>
+  <tr><td><b>3. URL Downloader</b></td><td>Download videos or playlists in 1080p, 720p, or MP3 with a live progress bar.</td></tr>
+  <tr><td><b>4. Active Devices</b></td><td>See which TVs or phones are currently watching movies and block/unblock unknown devices.</td></tr>
+  <tr><td><b>5. Settings &amp; Boot</b></td><td>Change password/port, enable <b>Auto-Start on Boot</b>, lock your permanent IP, and export/restore backups.</td></tr>
+</table>
+<h2>6. Quick Rescue Guide</h2>
+<table>
+  <tr><th>Problem</th><th>1-Click Fix</th></tr>
+  <tr><td>TV cannot connect after reboot</td><td>Open <b>Settings &amp; Boot</b> and click <b>Enable Auto-Start on Boot</b> (or click <b>Start / Restart All</b>).</td></tr>
+  <tr><td>New movie shows an error on TV</td><td>Click <b>Fix Permissions (403)</b> on the Dashboard, then refresh your IPTV app.</td></tr>
+  <tr><td>Video plays sound with black screen</td><td>Click <b>Convert File to MP4</b> on the Dashboard to convert it into Smart-TV format.</td></tr>
+</table>
+</body>
+</html>

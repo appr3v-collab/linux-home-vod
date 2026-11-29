@@ -1,0 +1,5 @@
+.vod_config.json
+*.log
+__pycache__/
+*.tar.gz
+.posters/
