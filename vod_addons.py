@@ -910,6 +910,9 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
     qual_var = tk.StringVar(value="Best MP4 (Up to 1080p)")
     sub_var = tk.BooleanVar(value=True)
     playlist_var = tk.BooleanVar(value=False)
+    custom_name_var = tk.StringVar()
+    sponsor_var = tk.BooleanVar(value=True)
+    rate_var = tk.StringVar(value="Unlimited")
     status_var = tk.StringVar(value="Idle — Paste a video or playlist URL to begin.")
 
     ttk.Label(dl_card, text="Video / Playlist URL:").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=6)
@@ -934,14 +937,23 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
     qual_cb = ttk.Combobox(dl_card, textvariable=qual_var, values=["Best MP4 (Up to 1080p)", "Best Available (4K/Max)", "720p HD (Fast)", "480p Data Saver", "Audio Only (MP3)"], width=24, state="readonly")
     qual_cb.grid(row=2, column=3, sticky="w", pady=6)
 
+    name_row = ttk.Frame(dl_card, style="Card.TFrame")
+    name_row.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(4, 4))
+    ttk.Label(name_row, text="Custom Name (Optional):").pack(side="left", padx=(0, 8))
+    ttk.Entry(name_row, textvariable=custom_name_var, width=36).pack(side="left", fill="x", expand=True, padx=(0, 8))
+    ttk.Label(name_row, text="(Leave blank to use original title)", foreground="#94a3b8", font=("Sans", 8)).pack(side="left")
+
     opt_frame = ttk.Frame(dl_card, style="Card.TFrame")
-    opt_frame.grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 8))
+    opt_frame.grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 6))
     tk.Checkbutton(opt_frame, text="Download Subtitles (en, ar)", variable=sub_var, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="left", padx=(0, 18))
-    tk.Checkbutton(opt_frame, text="Allow Full Playlist / Season Download", variable=playlist_var, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="left")
+    tk.Checkbutton(opt_frame, text="Allow Full Playlist / Season Download", variable=playlist_var, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="left", padx=(0, 18))
+    tk.Checkbutton(opt_frame, text="✂ Auto-Cut Sponsors & Intros", variable=sponsor_var, bg="#1e293b", fg="#4ade80", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#4ade80").pack(side="left", padx=(0, 18))
+    ttk.Label(opt_frame, text="Speed Limit:").pack(side="left", padx=(0, 6))
+    ttk.Combobox(opt_frame, textvariable=rate_var, values=["Unlimited", "10 MB/s", "5 MB/s", "2 MB/s", "1 MB/s"], width=10, state="readonly").pack(side="left")
 
     prog_bar = ttk.Progressbar(dl_card, mode="determinate", maximum=100)
-    prog_bar.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(4, 4))
-    ttk.Label(dl_card, textvariable=status_var, font=("Monospace", 9), foreground="#93c5fd").grid(row=5, column=0, columnspan=4, sticky="w", pady=(0, 8))
+    prog_bar.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(4, 4))
+    ttk.Label(dl_card, textvariable=status_var, font=("Monospace", 9), foreground="#93c5fd").grid(row=6, column=0, columnspan=4, sticky="w", pady=(0, 8))
 
     dl_log = scrolledtext.ScrolledText(tab_dl, height=11, bg="#020617", fg="#e2e8f0", font=("Monospace", 9), relief="flat")
 
@@ -962,7 +974,9 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
         sub_dir = folder_var.get().strip() or "Movies"
         dest_dir = os.path.join(MEDIA_DIR, sub_dir)
         os.makedirs(dest_dir, exist_ok=True)
-        out_tmpl = os.path.join(dest_dir, "%(title)s.%(ext)s")
+        c_name = custom_name_var.get().strip()
+        safe_c = re.sub(r'[\\/:*?"<>|]+', '', c_name)
+        out_tmpl = os.path.join(dest_dir, f"{safe_c}.%(ext)s" if safe_c else "%(title)s.%(ext)s")
 
         q_choice = qual_var.get()
         cmd = ["yt-dlp", "--newline", "--no-colors"]
@@ -982,6 +996,12 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
 
         if sub_var.get() and "Audio Only" not in q_choice:
             cmd.extend(["--write-auto-subs", "--write-subs", "--sub-langs", "en,ar", "--convert-subs", "srt"])
+        if sponsor_var.get():
+            cmd.extend(["--sponsorblock-remove", "sponsor,intro,outro,selfpromo"])
+        r_choice = rate_var.get()
+        if r_choice != "Unlimited":
+            mb_num = r_choice.split().__getitem__(0)
+            cmd.extend(["--limit-rate", f"{mb_num}M"])
 
         cmd.extend(["-o", out_tmpl, url])
 
@@ -1011,6 +1031,7 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
                     tab_dl.after(0, thumb_fn)
                     tab_dl.after(0, refresh_fn)
                     tab_dl.after(0, lambda: log_fn(f"[DOWNLOADER OK] Finished saving video to ~/media/{sub_dir}"))
+                    tab_dl.after(500, pop_next_queue)
                 else:
                     tab_dl.after(0, lambda: status_var.set("❌ Download stopped or failed (see log below)."))
             except FileNotFoundError:
@@ -1032,11 +1053,69 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
         else:
             dlog("> yt-dlp NOT found. Run: sudo apt install yt-dlp -y")
 
+    dl_queue = []
+
+    q_frame = ttk.Frame(dl_card, style="Card.TFrame")
+    q_frame.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(2, 8))
+    ttk.Label(q_frame, text="Batch Download Queue (Auto-runs next link when current finishes):", font=("Sans", 9, "bold"), foreground="#93c5fd").pack(anchor="w")
+    q_listbox = tk.Listbox(q_frame, height=3, bg="#020617", fg="#f8fafc", selectbackground="#2563eb", font=("Monospace", 8), relief="flat")
+    q_listbox.pack(fill="x", pady=(3, 0))
+
+    def add_to_queue():
+        u = url_var.get().strip()
+        if not u:
+            messagebox.showinfo("Missing URL", "Paste a video link first before adding to the queue.")
+            return
+        item = (u, folder_var.get().strip() or "Movies", qual_var.get(), custom_name_var.get().strip())
+        dl_queue.append(item)
+        lbl_name = f" -> {item.__getitem__(3)}" if item.__getitem__(3) else ""
+        q_listbox.insert(tk.END, f"[{item.__getitem__(1)} | {item.__getitem__(2)}{lbl_name}]  {u}")
+        url_var.set("")
+        custom_name_var.set("")
+        dlog(f"> Added to queue ({len(dl_queue)} waiting): {u}")
+        if not (_dl_proc and _dl_proc.poll() is None):
+            pop_next_queue()
+
+    def pop_next_queue():
+        if not dl_queue:
+            return
+        nxt_u, nxt_f, nxt_q, nxt_n = dl_queue.pop(0)
+        q_listbox.delete(0)
+        url_var.set(nxt_u)
+        folder_var.set(nxt_f)
+        qual_var.set(nxt_q)
+        custom_name_var.set(nxt_n)
+        start_dl()
+
+    def remove_selected_queue():
+        sel = q_listbox.curselection()
+        if sel:
+            idx = sel.__getitem__(0)
+            dl_queue.pop(idx)
+            q_listbox.delete(idx)
+
+    def update_ytdlp():
+        dlog("> Updating yt-dlp engine to latest version...")
+        def worker():
+            res = subprocess.run(["yt-dlp", "-U"], capture_output=True, text=True)
+            out = (res.stdout + "\n" + res.stderr).strip()
+            if res.returncode != 0 or "installed with a package manager" in out.lower() or "pip" in out.lower():
+                cmd = "pip install -U yt-dlp --break-system-packages || apt-get update && apt-get install -y --only-upgrade yt-dlp"
+                res2 = subprocess.run(["pkexec", "bash", "-c", cmd], capture_output=True, text=True)
+                out = (res2.stdout + "\n" + res2.stderr).strip() or out
+            ver = subprocess.run(["yt-dlp", "--version"], capture_output=True, text=True).stdout.strip()
+            tab_dl.after(0, lambda: dlog(f"> Update finished! Current yt-dlp version: {ver or 'Check log'}"))
+            tab_dl.after(0, lambda: log_fn(f"[DOWNLOADER] yt-dlp updated ({ver})"))
+        threading.Thread(target=worker, daemon=True).start()
+
     act_row = ttk.Frame(dl_card, style="Card.TFrame")
-    act_row.grid(row=6, column=0, columnspan=4, sticky="w")
-    ttk.Button(act_row, text="⬇ Start Download", command=start_dl).pack(side="left", padx=(0, 8))
-    ttk.Button(act_row, text="⏹ Cancel Download", command=cancel_dl).pack(side="left", padx=(0, 8))
-    ttk.Button(act_row, text="🔍 Check yt-dlp Engine", command=check_ytdlp).pack(side="left")
+    act_row.grid(row=8, column=0, columnspan=4, sticky="w")
+    ttk.Button(act_row, text="⬇ Download Now", command=start_dl, width=15).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="➕ Add to Queue", command=add_to_queue, width=15).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="🗑 Remove Queued", command=remove_selected_queue, width=15).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="⏹ Cancel Current", command=cancel_dl, width=15).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="🔍 Check yt-dlp", command=check_ytdlp, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="⬆ Update yt-dlp", command=update_ytdlp, width=14).pack(side="left")
 
     dl_card.columnconfigure(1, weight=1)
 
@@ -1047,6 +1126,93 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
 
 import socket as _sock
 
+
+NICKNAMES_FILE = os.path.join(HOME, ".vod_nicknames.json")
+
+def load_nicknames():
+    if os.path.exists(NICKNAMES_FILE):
+        try:
+            with open(NICKNAMES_FILE, "r", encoding="utf-8") as nf:
+                return _json.load(nf)
+        except Exception:
+            pass
+    return {}
+
+def save_nickname(ip, name):
+    data = load_nicknames()
+    if name.strip():
+        data.__setitem__(ip, name.strip())
+    elif ip in data:
+        del data[ip]
+    with open(NICKNAMES_FILE, "w", encoding="utf-8") as nf:
+        _json.dump(data, nf, indent=2)
+
+
+OUI_VENDORS = {
+    "00:1a:79": "Samsung TV", "24:4b:03": "Samsung", "50:32:75": "Samsung", "8c:71:f8": "Samsung",
+    "a8:5b:78": "Apple", "f0:18:98": "Apple", "3c:22:fb": "Apple", "dc:a6:32": "Raspberry Pi",
+    "00:1e:75": "LG TV", "34:4d:f7": "LG TV", "64:bc:0c": "LG", "a8:23:fe": "LG",
+    "00:1d:ba": "Sony TV", "30:52:cb": "Sony", "f8:46:1c": "Sony",
+    "64:09:80": "Xiaomi", "28:6c:07": "Xiaomi", "7c:1d:d9": "Huawei",
+    "f4:f5:d8": "Google Chromecast", "54:60:09": "Google", "fc:a6:67": "Amazon Fire TV",
+    "74:c2:46": "Amazon", "50:c7:bf": "TP-Link", "b0:be:76": "TP-Link"
+}
+
+def get_mac_map():
+    macs = {}
+    try:
+        out = subprocess.check_output(["ip", "neigh", "show"], text=True)
+        for line in out.splitlines():
+            parts = line.split()
+            if "lladdr" in parts:
+                ip = parts.__getitem__(0)
+                idx = parts.index("lladdr") + 1
+                if idx < len(parts):
+                    mac = parts.__getitem__(idx).lower()
+                    prefix = mac[:8]
+                    brand = OUI_VENDORS.get(prefix, "")
+                    macs.__setitem__(ip, f"{mac} ({brand})" if brand else mac)
+    except Exception:
+        pass
+    return macs
+
+
+KNOWN_DEVS_FILE = os.path.join(HOME, ".vod_known_devices.json")
+
+def load_known_devices():
+    if os.path.exists(KNOWN_DEVS_FILE):
+        try:
+            with open(KNOWN_DEVS_FILE, "r", encoding="utf-8") as kf:
+                return set(_json.load(kf))
+        except Exception:
+            pass
+    return set()
+
+def save_known_devices(ip_set):
+    with open(KNOWN_DEVS_FILE, "w", encoding="utf-8") as kf:
+        _json.dump(sorted(list(ip_set)), kf)
+
+
+NOTES_FILE = os.path.join(HOME, ".vod_device_notes.json")
+
+def load_device_notes():
+    if os.path.exists(NOTES_FILE):
+        try:
+            with open(NOTES_FILE, "r", encoding="utf-8") as nf:
+                return _json.load(nf)
+        except Exception:
+            pass
+    return {}
+
+def save_device_note(ip, note_txt):
+    data = load_device_notes()
+    if note_txt.strip():
+        data.__setitem__(ip, note_txt.strip())
+    elif ip in data:
+        del data[ip]
+    with open(NOTES_FILE, "w", encoding="utf-8") as nf:
+        _json.dump(data, nf, indent=2)
+
 def build_pro_clients_tab(tab_clients, log_fn):
     for w in tab_clients.winfo_children():
         w.destroy()
@@ -1056,81 +1222,193 @@ def build_pro_clients_tab(tab_clients, log_fn):
     ttk.Label(top_bar, text="Live Streaming Devices & Connection Monitor", style="Title.TLabel").pack(side="left")
 
     auto_var = tk.BooleanVar(value=True)
-    tk.Checkbutton(top_bar, text="Auto-Refresh (5s)", variable=auto_var, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="right", padx=(8, 0))
+    live_only_var = tk.BooleanVar(value=False)
+    alert_new_var = tk.BooleanVar(value=True)
+    vip_only_var = tk.BooleanVar(value=False)
+    known_devices_set = load_known_devices()
+    client_search_var = tk.StringVar()
+
+    tk.Checkbutton(top_bar, text="Auto-Refresh (4s)", variable=auto_var, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="right", padx=(8, 0))
+    tk.Checkbutton(top_bar, text="🟢 Live Only", variable=live_only_var, command=lambda: refresh_devices(), bg="#1e293b", fg="#4ade80", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#4ade80").pack(side="right", padx=(8, 0))
+    tk.Checkbutton(top_bar, text="🔔 Alert New Device", variable=alert_new_var, bg="#1e293b", fg="#fbbf24", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#fbbf24").pack(side="right", padx=(8, 0))
+    tk.Checkbutton(top_bar, text="🔒 VIP Only", variable=vip_only_var, command=lambda: refresh_devices(), bg="#1e293b", fg="#38bdf8", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#38bdf8").pack(side="right", padx=(8, 0))
+    ttk.Entry(top_bar, textvariable=client_search_var, width=18).pack(side="right", padx=(4, 4))
+    ttk.Label(top_bar, text="Filter:", style="TLabel").pack(side="right")
 
     btn_bar = ttk.Frame(tab_clients, style="Card.TFrame", padding=8)
     btn_bar.pack(fill="x", pady=(0, 6))
 
     summary_var = tk.StringVar(value="Active Streams: 0  |  Unique Devices Seen: 0")
-    ttk.Label(btn_bar, textvariable=summary_var, font=("Monospace", 9, "bold"), foreground="#4ade80").pack(side="left", padx=(4, 12))
+    sum_row = ttk.Frame(btn_bar, style="Card.TFrame")
+    sum_row.pack(fill="x", padx=4)
+    ttk.Label(sum_row, textvariable=summary_var, font=("Monospace", 9, "bold"), foreground="#4ade80").pack(side="left")
+
+    max_streams_var = tk.StringVar(value="Unlimited")
+    curfew_var = tk.BooleanVar(value=False)
+    curfew_hour_var = tk.StringVar(value="22:00")
+
+    ttk.Combobox(sum_row, textvariable=max_streams_var, values=["Unlimited", "1", "2", "3", "4", "5"], width=9, state="readonly").pack(side="right", padx=(4, 0))
+    ttk.Label(sum_row, text="Max Streams:", style="TLabel").pack(side="right", padx=(8, 0))
+
+    ttk.Combobox(sum_row, textvariable=curfew_hour_var, values=["20:00", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", "00:00"], width=6, state="readonly").pack(side="right", padx=(4, 0))
+    tk.Checkbutton(sum_row, text="🌙 Curfew (Non-VIP):", variable=curfew_var, bg="#1e293b", fg="#c084fc", selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#c084fc").pack(side="right")
 
     tree_frame = ttk.Frame(tab_clients, style="Card.TFrame", padding=10)
     tree_frame.pack(fill="both", expand=True, pady=(0, 6))
 
-    cols = ("status", "device_ip", "hostname", "timestamp", "media_req")
+    cols = ("status", "device_ip", "hostname", "mac_addr", "timestamp", "media_req")
     ctree = ttk.Treeview(tree_frame, columns=cols, show="headings", height=14)
-    ctree.heading("status", text="State")
-    ctree.heading("device_ip", text="Device IP")
-    ctree.heading("hostname", text="Device Name")
-    ctree.heading("timestamp", text="Last Seen")
-    ctree.heading("media_req", text="Video / API Request")
+    sort_state = {"col": None, "reverse": False}
+    headers = {
+        "status": "State",
+        "device_ip": "Device IP",
+        "hostname": "Device Name",
+        "mac_addr": "MAC / Brand",
+        "timestamp": "Last Seen",
+        "media_req": "Video / API Request"
+    }
 
-    ctree.column("status", width=95, anchor="center")
-    ctree.column("device_ip", width=130)
-    ctree.column("hostname", width=160)
-    ctree.column("timestamp", width=165)
-    ctree.column("media_req", width=340)
+    def sort_by(col, toggle=True):
+        if toggle:
+            if sort_state["col"] == col:
+                sort_state["reverse"] = not sort_state["reverse"]
+            else:
+                sort_state["col"] = col
+                sort_state["reverse"] = False
+
+        items = [(ctree.set(k, col), k) for k in ctree.get_children("")]
+
+        def sort_key(pair):
+            val = pair.__getitem__(0)
+            if col == "device_ip":
+                try:
+                    return tuple(int(p) for p in val.split("."))
+                except Exception:
+                    return (999, 999, 999, 999)
+            if col == "status":
+                return (0 if "LIVE" in val else 1, val)
+            return val.lower()
+
+        items.sort(key=sort_key, reverse=sort_state["reverse"])
+        for index, (_, k) in enumerate(items):
+            ctree.move(k, "", index)
+
+        for c, title in headers.items():
+            arrow = (" ▼" if sort_state["reverse"] else " ▲") if sort_state["col"] == c else ""
+            ctree.heading(c, text=title + arrow, command=lambda _c=c: sort_by(_c, True))
+
+    for c, title in headers.items():
+        ctree.heading(c, text=title, command=lambda _c=c: sort_by(_c, True))
+
+    ctree.column("status", width=135, anchor="center")
+    ctree.column("device_ip", width=125)
+    ctree.column("hostname", width=150)
+    ctree.column("mac_addr", width=185)
+    ctree.column("timestamp", width=155)
+    ctree.column("media_req", width=440)
+    ctree.tag_configure("live_row", background="#064e3b", foreground="#ecfdf5")
+    ctree.tag_configure("even_row", background="#0b1120", foreground="#e2e8f0")
+    ctree.tag_configure("odd_row", background="#0f172a", foreground="#cbd5e1")
     ctree.pack(fill="both", expand=True)
 
     host_cache = {}
     def resolve_host(ip):
+        nicks = load_nicknames()
+        if ip in nicks:
+            return f"★ {nicks.get(ip)}"
         if ip in host_cache:
             return host_cache[ip]
         try:
-            name = _sock.gethostbyaddr(ip).split(".")
+            res = _sock.gethostbyaddr(ip).__getitem__(0)
+            name = res.split(".").__getitem__(0)
         except Exception:
-            name = "Local Device"
+            name = "LAN Device"
         host_cache[ip] = name
         return name
 
-    def get_active_tcp_ips():
-        active = set()
+    def get_active_tcp_info():
+        active = {}
+        sock_bytes = {}
+        kern_bps = {}
         try:
-            out = subprocess.check_output(["ss", "-tn", "state", "established"], text=True)
+            out = subprocess.check_output(["ss", "-tinH", "state", "established"], text=True)
+            cur_ip = None
             for line in out.splitlines():
-                if ":80 " in line or ":8080 " in line or ":8093 " in line:
-                    parts = line.split()
-                    if len(parts) >= 4:
-                        peer = parts[-1].rsplit(":", 1).strip("[]")
-                        if peer and not peer.startswith("127."):
-                            active.add(peer)
+                if not line[:1].isspace():
+                    cols_s = line.split()
+                    cur_ip = None
+                    if len(cols_s) >= 4:
+                        send_q = int(cols_s.__getitem__(1))
+                        local_addr = cols_s.__getitem__(2)
+                        peer_addr = cols_s.__getitem__(3)
+                        if local_addr.endswith((":80", ":8080", ":8093", ":8094")):
+                            peer_ip = peer_addr.rsplit(":", 1).__getitem__(0).replace("::ffff:", "").strip("[]")
+                            if peer_ip and not peer_ip.startswith("127."):
+                                cur_ip = peer_ip
+                                active.__setitem__(cur_ip, active.get(cur_ip, 0) + send_q)
+                elif cur_ip:
+                    m_ack = re.search(r"bytes_acked:(\d+)", line)
+                    if m_ack:
+                        sock_bytes.__setitem__(cur_ip, sock_bytes.get(cur_ip, 0) + int(m_ack.group(1)))
+                    m_del = re.search(r"delivery_rate (\d+)bps", line)
+                    if m_del:
+                        kern_bps.__setitem__(cur_ip, kern_bps.get(cur_ip, 0) + int(m_del.group(1)))
         except Exception:
             pass
-        return active
+        return active, sock_bytes, kern_bps
 
     def refresh_devices():
         for item in ctree.get_children():
             ctree.delete(item)
 
-        active_ips = get_active_tcp_ips()
+        active_map, sock_bytes_map, kern_bps_map = get_active_tcp_info()
+        active_ips = set(active_map.keys())
+        mac_map = get_mac_map()
         entries = []
         unique_ips = set(active_ips)
+        q_filter = client_search_var.get().lower().strip()
+        only_live = live_only_var.get()
 
-        # 1. Read Nginx video streaming logs
+        # 1. Read Nginx video streaming logs & map latest movie per IP
+        last_movie_by_ip = {}
         nginx_log = "/var/log/nginx/access.log"
-        if os.path.exists(nginx_log):
+        if os.path.exists(nginx_log) and os.access(nginx_log, os.R_OK):
             try:
                 with open(nginx_log, "r", encoding="utf-8", errors="replace") as nf:
-                    for line in nf.readlines()[-60:]:
+                    for line in nf.readlines()[-80:]:
                         if "/media/" in line and '"GET ' in line:
-                            ip = line.split(" - ").strip()
-                            ts = line.split("[").split(" ").split("]")
-                            raw_req = line.split('"GET ').split(" HTTP/")
+                            ip = line.split(" - ").__getitem__(0).strip()
+                            ts = line.split("[").__getitem__(1).split("]").__getitem__(0)
+                            raw_req = line.split('"GET ').__getitem__(1).split(" HTTP/").__getitem__(0)
                             clean_req = urllib.parse.unquote(raw_req.replace("/media/", ""))
+                            if not clean_req.startswith(".posters/"):
+                                last_movie_by_ip.__setitem__(ip, clean_req)
                             unique_ips.add(ip)
                             entries.append((ip, ts, f"▶ {clean_req}"))
             except Exception:
                 pass
+
+        # Always show currently connected sockets at the very top with live Mbps & movie title
+        now_t = time.time()
+        dt_sec = max(now_t - prev_sample_time.__getitem__(0), 0.5)
+        for a_ip in sorted(active_ips):
+            h_name = resolve_host(a_ip)
+            q_bytes = active_map.get(a_ip, 0)
+            cur_b = sock_bytes_map.get(a_ip, 0)
+            old_b = prev_bytes_by_ip.get(a_ip, cur_b)
+            delta_b = max(cur_b - old_b, 0)
+            prev_bytes_by_ip.__setitem__(a_ip, cur_b)
+            calc_mbps = (delta_b * 8.0) / (dt_sec * 1_000_000)
+            if calc_mbps <= 0.01 and a_ip in kern_bps_map:
+                calc_mbps = kern_bps_map.get(a_ip, 0) / 1_000_000
+            cur_vid = last_movie_by_ip.get(a_ip, "")
+            vid_prefix = f"▶ {cur_vid}" if cur_vid else "Active Stream"
+            q_label = f"[{calc_mbps:.2f} Mbps] {vid_prefix} ({q_bytes // 1024} KB buf)" if q_bytes > 0 else f"[{calc_mbps:.2f} Mbps] {vid_prefix} (Connected)"
+            trust_tag = "★ VIP" if a_ip in load_nicknames() else "Guest"
+            row_str = f"live {trust_tag} {a_ip} {h_name} {q_label}".lower()
+            if not q_filter or q_filter in row_str:
+                ctree.insert("", tk.END, values=(f"🟢 LIVE • {trust_tag}", a_ip, h_name, mac_map.get(a_ip, "Unknown"), "NOW", q_label), tags=("live_row",))
+        prev_sample_time.__setitem__(0, now_t)
 
         # 2. Read Xtream API logs
         xlog = os.path.join(HOME, "xtream.log")
@@ -1139,31 +1417,159 @@ def build_pro_clients_tab(tab_clients, log_fn):
                 with open(xlog, "r", encoding="utf-8", errors="replace") as xf:
                     for line in xf.readlines()[-40:]:
                         if " - - [" in line and '"GET ' in line:
-                            ip = line.split(" - - [").strip()
-                            ts = line.split("[").split("]")
-                            req = line.split('"GET ').split(" HTTP/")
+                            ip = line.split(" - - [").__getitem__(0).strip()
+                            ts = line.split("[").__getitem__(1).split("]").__getitem__(0)
+                            req = line.split('"GET ').__getitem__(1).split(" HTTP/").__getitem__(0)
                             if "action=" in req:
-                                req = "API: " + req.split("action=")[-1].split("&")
+                                req = "API: " + req.split("action=").__getitem__(-1).split("&").__getitem__(0)
                             elif "/movie/" in req:
-                                req = "Stream Movie ID #" + req.split("/")[-1]
+                                req = "Movie ID #" + req.split("/").__getitem__(-1)
                             elif "/series/" in req:
-                                req = "Stream Episode ID #" + req.split("/")[-1]
+                                req = "Episode ID #" + req.split("/").__getitem__(-1)
                             unique_ips.add(ip)
                             entries.append((ip, ts, req))
             except Exception:
                 pass
 
+        seen_in_entries = set(e.__getitem__(0) for e in entries) | active_ips
+        for w_ip in sorted(discovered_wifi_ips):
+            if w_ip not in seen_in_entries and not only_live:
+                h_name = resolve_host(w_ip)
+                row_str = f"wifi {w_ip} {h_name} idle on wi-fi".lower()
+                if not q_filter or q_filter in row_str:
+                    trust_w = "★ VIP" if w_ip in load_nicknames() else "Guest"
+                    ctree.insert("", tk.END, values=(f"🔵 Wi-Fi • {trust_w}", w_ip, h_name, mac_map.get(w_ip, "Unknown"), "Online", "Connected to Wi-Fi (Idle)"), tags=("odd_row",))
+                unique_ips.add(w_ip)
+
+        prev_sample_time.__setitem__(0, time.time())
+        prev_sample_time.__setitem__(0, time.time())
         for ip, ts, req in reversed(entries[-50:]):
-            st = "🟢 LIVE" if ip in active_ips else "⚪ Idle"
-            ctree.insert("", tk.END, values=(st, ip, resolve_host(ip), ts, req))
+            is_live = (ip in active_ips or ts == "NOW")
+            if only_live and not is_live:
+                continue
+            trust_h = "★ VIP" if ip in load_nicknames() else "Guest"
+            st = f"🟢 LIVE • {trust_h}" if is_live else f"⚪ Recent • {trust_h}"
+            h_name = resolve_host(ip)
+            row_str = f"{st} {ip} {h_name} {ts} {req}".lower()
+            if q_filter and q_filter not in row_str:
+                continue
+            ctree.insert("", tk.END, values=(st, ip, h_name, mac_map.get(ip, "Unknown"), ts, req), tags=("live_row" if is_live else ("even_row" if len(ctree.get_children("")) % 2 == 0 else "odd_row"),))
+
+        for seen_ip in unique_ips:
+            if seen_ip and not seen_ip.startswith("127.") and seen_ip not in known_devices_set:
+                known_devices_set.add(seen_ip)
+                save_known_devices(known_devices_set)
+                if alert_new_var.get():
+                    dev_label = resolve_host(seen_ip)
+                    log_fn(f"[NEW DEVICE ALERT] First-time connection from {dev_label} ({seen_ip})!")
+                    subprocess.run(["notify-send", "Home VOD: New Device Connected", f"{dev_label} ({seen_ip}) joined your VOD server."], capture_output=True)
+
+        if curfew_var.get():
+            import datetime as _dt
+            now_hm = _dt.datetime.now().strftime("%H:%M")
+            cutoff = curfew_hour_var.get()
+            is_curfew_time = (now_hm >= cutoff or now_hm < "06:00") if cutoff >= "18:00" else (now_hm >= cutoff and now_hm < "06:00")
+            if is_curfew_time:
+                approved_ips = set(load_nicknames().keys())
+                for a_ip in list(active_ips):
+                    if not a_ip.startswith("127.") and a_ip not in approved_ips:
+                        log_fn(f"[CURFEW] Bedtime ({cutoff}) active — disconnected non-VIP device {a_ip}")
+                        subprocess.run(["pkexec", "bash", "-c", f"ss -K dst {a_ip} sport = :80; ss -K dst {a_ip} sport = :8080; ss -K dst {a_ip} sport = :8093"], capture_output=True)
+
+        if vip_only_var.get():
+            approved_ips = set(load_nicknames().keys())
+            for a_ip in list(active_ips):
+                if not a_ip.startswith("127.") and a_ip not in approved_ips:
+                    log_fn(f"[VIP GUARD] Blocked unapproved stream from {a_ip} (not in VIP nicknames)")
+                    subprocess.run(["pkexec", "bash", "-c", f"ss -K dst {a_ip} sport = :80; ss -K dst {a_ip} sport = :8080; ss -K dst {a_ip} sport = :8093"], capture_output=True)
+
+        limit_val = max_streams_var.get()
+        if limit_val.isdigit() and len(active_ips) > int(limit_val):
+            cap = int(limit_val)
+            sorted_live = sorted(list(active_ips))
+            excess_ips = sorted_live[cap:]
+            for ex_ip in excess_ips:
+                log_fn(f"[STREAM LIMIT] Max ({cap}) reached — disconnecting extra stream from {resolve_host(ex_ip)} ({ex_ip})")
+                subprocess.run(["pkexec", "bash", "-c", f"ss -K dst {ex_ip} sport = :80; ss -K dst {ex_ip} sport = :8080; ss -K dst {ex_ip} sport = :8093"], capture_output=True)
 
         summary_var.set(f"Active Streams: {len(active_ips)}  |  Unique Devices Seen: {len(unique_ips)}")
+        if sort_state["col"]:
+            sort_by(sort_state["col"], toggle=False)
+
+    discovered_wifi_ips = set()
+    prev_bytes_by_ip = {}
+    prev_sample_time = [time.time()]
+
+    def scan_wifi_devices():
+        log_fn("[WIFI SCAN] Scanning local network for all connected TVs and phones...")
+        def worker():
+            found = set()
+            try:
+                out_ip = subprocess.check_output(["hostname", "-I"], text=True).strip().split()
+                lan_ip = out_ip.__getitem__(0) if out_ip else "192.168.3.38"
+                subnet = ".".join(lan_ip.split(".")[:3]) + ".0/24"
+                if shutil.which("nmap"):
+                    res = subprocess.check_output(["nmap", "-sn", "-T4", subnet], text=True)
+                    for line in res.splitlines():
+                        if "Nmap scan report for" in line:
+                            ip_cand = line.split()[-1].strip("()")
+                            if "." in ip_cand and ip_cand != lan_ip:
+                                found.add(ip_cand)
+                else:
+                    # Fallback fast ping sweep using xargs
+                    base = ".".join(lan_ip.split(".")[:3])
+                    subprocess.run(["bash", "-c", f"seq 1 254 | xargs -P 50 -I {{}} ping -c 1 -W 1 {base}.{{}} >/dev/null 2>&1"])
+                # Read updated ARP cache
+                neigh = subprocess.check_output(["ip", "neigh", "show"], text=True)
+                for line in neigh.splitlines():
+                    parts = line.split()
+                    if len(parts) >= 4 and "FAILED" not in line:
+                        ip_c = parts.__getitem__(0)
+                        if "." in ip_c and ip_c != lan_ip:
+                            found.add(ip_c)
+            except Exception as e:
+                tab_clients.after(0, lambda: log_fn(f"[WIFI SCAN FAIL] {e}"))
+                return
+
+            discovered_wifi_ips.clear()
+            discovered_wifi_ips.update(found)
+            tab_clients.after(0, lambda: log_fn(f"[WIFI SCAN OK] Found {len(found)} device(s) on your home Wi-Fi!"))
+            tab_clients.after(0, refresh_devices)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def wake_selected_device():
+        sel = ctree.selection()
+        mac_str = ""
+        dev_label = "Device"
+        if sel:
+            vals = ctree.item(sel)["values"]
+            dev_label = str(vals.__getitem__(2))
+            raw_mac = str(vals.__getitem__(3)).split().pop(0)
+            if ":" in raw_mac and len(raw_mac) == 17:
+                mac_str = raw_mac
+        if not mac_str:
+            from tkinter import simpledialog
+            mac_str = simpledialog.askstring("Wake-on-LAN", "Enter target MAC address (e.g. AA:BB:CC:DD:EE:FF):", parent=tab_clients) or ""
+        mac_clean = mac_str.strip().replace(":", "").replace("-", "")
+        if len(mac_clean) != 12:
+            messagebox.showwarning("Invalid MAC", "Could not find a valid 12-character MAC address for this device.")
+            return
+        try:
+            payload = bytes.fromhex("FF" * 6 + mac_clean * 16)
+            with _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM) as s:
+                s.setsockopt(_sock.SOL_SOCKET, _sock.SO_BROADCAST, 1)
+                s.sendto(payload, ("255.255.255.255", 9))
+            log_fn(f"[WOL] Sent Wake-on-LAN magic packet to {dev_label} ({mac_str})")
+            messagebox.showinfo("Magic Packet Sent", f"Sent Wake-on-LAN signal to {dev_label}\n({mac_str})")
+        except Exception as e:
+            log_fn(f"[WOL FAIL] {e}")
 
     def copy_selected_ip():
         sel = ctree.selection()
         if not sel:
             return
-        ip = ctree.item(sel)["values"]
+        ip = str(ctree.item(sel)["values"].__getitem__(1))
         tab_clients.winfo_toplevel().clipboard_clear()
         tab_clients.winfo_toplevel().clipboard_append(ip)
         log_fn(f"[CLIENTS] Copied device IP: {ip}")
@@ -1173,39 +1579,239 @@ def build_pro_clients_tab(tab_clients, log_fn):
         if not sel:
             messagebox.showinfo("Select Device", "Select a device row in the table first.")
             return
-        ip = str(ctree.item(sel)["values"])
+        ip = str(ctree.item(sel)["values"].__getitem__(1))
         if ip.startswith("127."):
             return
         if messagebox.askyesno("Block Device", f"Block {ip} from accessing your VOD server?"):
             res = subprocess.run(["pkexec", "ufw", "deny", "from", ip], capture_output=True, text=True)
-            if res.returncode == 0:
-                log_fn(f"[FIREWALL] Blocked device IP: {ip}")
-            else:
-                log_fn(f"[FIREWALL] Could not block {ip}: {res.stderr.strip()}")
+            log_fn(f"[FIREWALL] Blocked device IP: {ip}" if res.returncode == 0 else f"[FIREWALL] {res.stderr.strip()}")
 
     def unblock_ip_prompt():
-        from tkinter import simpledialog
-        ip = simpledialog.askstring("Unblock Device IP", "Enter IP address to unblock:", parent=tab_clients)
-        if ip:
-            res = subprocess.run(["pkexec", "ufw", "delete", "deny", "from", ip.strip()], capture_output=True, text=True)
-            log_fn(f"[FIREWALL] Removed block rule for {ip.strip()}" if res.returncode == 0 else f"[FIREWALL] {res.stderr.strip()}")
+        win = tk.Toplevel(tab_clients)
+        win.title("Blocked Devices Manager")
+        win.geometry("420x320")
+        win.configure(bg="#1e293b")
 
-    ttk.Button(btn_bar, text="↻ Refresh Now", command=refresh_devices).pack(side="right", padx=(4, 0))
-    ttk.Button(btn_bar, text="📋 Copy IP", command=copy_selected_ip).pack(side="right", padx=(4, 0))
-    ttk.Button(btn_bar, text="✅ Unblock IP", command=unblock_ip_prompt).pack(side="right", padx=(4, 0))
-    ttk.Button(btn_bar, text="🚫 Block Device", command=block_selected_ip).pack(side="right", padx=(4, 0))
+        tk.Label(win, text="🚫 Currently Blocked Devices (UFW)", bg="#1e293b", fg="#38bdf8", font=("Sans", 11, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+        listbox = tk.Listbox(win, bg="#020617", fg="#f8fafc", selectbackground="#2563eb", font=("Monospace", 10), relief="flat")
+        listbox.pack(fill="both", expand=True, padx=14, pady=6)
+
+        blocked_ips = []
+        res = subprocess.run(["pkexec", "ufw", "status"], capture_output=True, text=True)
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                if "DENY" in line:
+                    parts = line.split()
+                    ip_cand = parts.__getitem__(-1)
+                    if "." in ip_cand and ip_cand not in blocked_ips:
+                        blocked_ips.append(ip_cand)
+                        listbox.insert(tk.END, f"{ip_cand}  ({resolve_host(ip_cand)})")
+
+        if not blocked_ips:
+            listbox.insert(tk.END, "No devices are currently blocked.")
+
+        def do_unban():
+            sel = listbox.curselection()
+            if not sel or not blocked_ips:
+                return
+            target_ip = blocked_ips.__getitem__(sel.__getitem__(0))
+            r = subprocess.run(["pkexec", "ufw", "delete", "deny", "from", target_ip], capture_output=True, text=True)
+            if r.returncode == 0:
+                log_fn(f"[FIREWALL] Unblocked device {target_ip}")
+                win.destroy()
+                refresh_devices()
+            else:
+                log_fn(f"[FIREWALL] {r.stderr.strip()}")
+
+        ttk.Button(win, text="✅ Unblock Selected Device", command=do_unban).pack(pady=(4, 12))
+
+    def rename_selected_device(event=None):
+        sel = ctree.selection()
+        if not sel:
+            messagebox.showinfo("Select Device", "Select a device row in the table first.")
+            return
+        ip = str(ctree.item(sel)["values"].__getitem__(1))
+        cur = load_nicknames().get(ip, "")
+        from tkinter import simpledialog
+        new_name = simpledialog.askstring("Set Device Nickname", f"Enter friendly name for {ip} (leave blank to reset):", initialvalue=cur, parent=tab_clients)
+        if new_name is not None:
+            save_nickname(ip, new_name)
+            log_fn(f"[CLIENTS] Set nickname for {ip} -> '{new_name or 'Default'}'")
+            refresh_devices()
+
+    ctree.bind("<Double-1>", rename_selected_device)
+    client_search_var.trace_add("write", lambda *args: refresh_devices())
+    def export_clients_csv():
+        import csv
+        out_csv = os.path.join(HOME, "Desktop", "VOD_Active_Devices.csv")
+        rows = ctree.get_children("")
+        if not rows:
+            messagebox.showinfo("Empty Table", "No device records to export yet.")
+            return
+        with open(out_csv, "w", newline="", encoding="utf-8") as cf:
+            writer = csv.writer(cf)
+            writer.writerow(["State", "Device IP", "Device Name", "MAC / Brand", "Last Seen", "Video / API Request"])
+            for r in rows:
+                writer.writerow(ctree.item(r)["values"])
+        log_fn(f"[CLIENTS] Exported {len(rows)} row(s) to {out_csv}")
+        messagebox.showinfo("Export Complete", f"Saved device log to:\n{out_csv}")
+
+    def ping_selected_device():
+        sel = ctree.selection()
+        if not sel:
+            messagebox.showinfo("Select Device", "Select a device row in the table first.")
+            return
+        ip = str(ctree.item(sel)["values"].__getitem__(1))
+        name = str(ctree.item(sel)["values"].__getitem__(2))
+        log_fn(f"[PING] Testing Wi-Fi latency to {name} ({ip})...")
+
+        def worker():
+            res = subprocess.run(["ping", "-c", "3", "-W", "2", ip], capture_output=True, text=True)
+            if res.returncode == 0:
+                avg_ms = "OK"
+                for line in res.stdout.splitlines():
+                    if "rtt" in line or "round-trip" in line:
+                        stats = line.split("=").__getitem__(1).strip().split("/")
+                        avg_val = float(stats.__getitem__(1))
+                        quality = "Excellent" if avg_val < 15 else ("Good" if avg_val < 60 else "Weak Wi-Fi")
+                        avg_ms = f"{avg_val:.1f} ms ({quality})"
+                tab_clients.after(0, lambda: log_fn(f"[PING OK] {name} ({ip}) -> {avg_ms}"))
+                tab_clients.after(0, lambda: messagebox.showinfo("Wi-Fi Signal Test", f"Device: {name} ({ip})\nLatency: {avg_ms}"))
+            else:
+                tab_clients.after(0, lambda: log_fn(f"[PING FAIL] {name} ({ip}) is unreachable or sleeping."))
+                tab_clients.after(0, lambda: messagebox.showwarning("Unreachable", f"{name} ({ip}) did not respond to ping."))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def kick_selected_stream():
+        sel = ctree.selection()
+        if not sel:
+            messagebox.showinfo("Select Device", "Select a live device row in the table first.")
+            return
+        ip = str(ctree.item(sel)["values"].__getitem__(1))
+        name = str(ctree.item(sel)["values"].__getitem__(2))
+        if ip.startswith("127."):
+            return
+        if messagebox.askyesno("Kick Active Stream", f"Disconnect active video stream for {name} ({ip})?\n\n(They can reconnect anytime—this does not ban their IP.)"):
+            cmd = f"ss -K dst {ip} sport = :80; ss -K dst {ip} sport = :8080; ss -K dst {ip} sport = :8093"
+            res = subprocess.run(["pkexec", "bash", "-c", cmd], capture_output=True, text=True)
+            if res.returncode == 0:
+                log_fn(f"[KICK] Terminated active stream socket(s) for {name} ({ip}).")
+                tab_clients.after(600, refresh_devices)
+            else:
+                log_fn(f"[KICK] Notice: {res.stderr.strip() or 'Stream already closed'}")
+
+    def inspect_selected_device(event=None):
+        if event:
+            row_id = ctree.identify_row(event.y)
+            if row_id:
+                ctree.selection_set(row_id)
+        sel = ctree.selection()
+        if not sel:
+            messagebox.showinfo("Select Device", "Select or right-click a device row first.")
+            return
+        vals = ctree.item(sel)["values"]
+        ip = str(vals.__getitem__(1))
+        name = str(vals.__getitem__(2))
+        mac_info = str(vals.__getitem__(3))
+
+        total_bytes = 0
+        watched = []
+        nginx_log = "/var/log/nginx/access.log"
+        if os.path.exists(nginx_log) and os.access(nginx_log, os.R_OK):
+            try:
+                with open(nginx_log, "r", encoding="utf-8", errors="replace") as nf:
+                    for line in nf:
+                        if line.startswith(ip + " ") and "/media/" in line:
+                            parts = line.split('"')
+                            if len(parts) >= 3:
+                                status_bytes = parts.__getitem__(2).strip().split()
+                                if len(status_bytes) >= 2 and status_bytes.__getitem__(1).isdigit():
+                                    total_bytes += int(status_bytes.__getitem__(1))
+                                req_uri = parts.__getitem__(1)
+                                if "GET /media/" in req_uri:
+                                    vid = urllib.parse.unquote(req_uri.replace("GET /media/", "").split(" HTTP/").__getitem__(0))
+                                    if vid not in watched:
+                                        watched.append(vid)
+            except Exception:
+                pass
+
+        mb_used = total_bytes / (1024 * 1024)
+        size_str = f"{mb_used / 1024:.2f} GB" if mb_used >= 1024 else f"{mb_used:.1f} MB"
+        recent_str = "\n".join([f"  • {w}" for w in watched[-8:]]) or "  No media files recorded yet"
+
+        win = tk.Toplevel(tab_clients)
+        win.title(f"Device Inspector — {name}")
+        win.geometry("480x440")
+        win.configure(bg="#1e293b")
+
+        tk.Label(win, text=f"📱 {name}", bg="#1e293b", fg="#38bdf8", font=("Sans", 13, "bold")).pack(anchor="w", padx=16, pady=(14, 4))
+        tk.Label(win, text=f"IP Address: {ip}\nHardware: {mac_info}\nTotal Data Streamed: {size_str}\nUnique Videos Played: {len(watched)}", justify="left", bg="#1e293b", fg="#f8fafc", font=("Monospace", 9)).pack(anchor="w", padx=16, pady=6)
+        note_frm = ttk.Frame(win, style="Card.TFrame")
+        note_frm.pack(fill="x", padx=16, pady=(4, 6))
+        tk.Label(note_frm, text="Room / Note:", bg="#1e293b", fg="#93c5fd", font=("Sans", 9, "bold")).pack(side="left", padx=(0, 6))
+        note_var = tk.StringVar(value=load_device_notes().get(ip, ""))
+        ttk.Entry(note_frm, textvariable=note_var, width=28).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        def do_save_note():
+            save_device_note(ip, note_var.get())
+            log_fn(f"[CLIENTS] Saved note for {name} ({ip}): '{note_var.get().strip()}'")
+        ttk.Button(note_frm, text="💾 Save", command=do_save_note).pack(side="right")
+
+        tk.Label(win, text="Recent Watched Titles:", bg="#1e293b", fg="#93c5fd", font=("Sans", 10, "bold")).pack(anchor="w", padx=16, pady=(8, 2))
+
+        box = scrolledtext.ScrolledText(win, height=7, bg="#020617", fg="#e2e8f0", font=("Monospace", 9), relief="flat")
+        box.pack(fill="both", expand=True, padx=16, pady=4)
+        box.insert("1.0", recent_str)
+        box.configure(state="disabled")
+
+        q_bar = ttk.Frame(win, style="Card.TFrame")
+        q_bar.pack(fill="x", padx=16, pady=(6, 14))
+        ttk.Button(q_bar, text="🏷 Rename", command=lambda: (win.destroy(), rename_selected_device())).pack(side="left", padx=(0, 6))
+        ttk.Button(q_bar, text="📶 Ping", command=lambda: (win.destroy(), ping_selected_device())).pack(side="left", padx=(0, 6))
+        ttk.Button(q_bar, text="⚡ Kick", command=lambda: (win.destroy(), kick_selected_stream())).pack(side="left", padx=(0, 6))
+        ttk.Button(q_bar, text="🚫 Block", command=lambda: (win.destroy(), block_selected_ip())).pack(side="left")
+
+    ctree.bind("<Button-3>", inspect_selected_device)
+    def clear_device_history():
+        if not messagebox.askyesno("Clear Device History", "Clear all past connection history from Nginx and Xtream logs?"):
+            return
+        xlog = os.path.join(HOME, "xtream.log")
+        if os.path.exists(xlog):
+            open(xlog, "w").close()
+        subprocess.run(["pkexec", "truncate", "-s", "0", "/var/log/nginx/access.log"], capture_output=True)
+        log_fn("[CLIENTS] Cleared all past device connection history.")
+        refresh_devices()
+
+    btn_grid = ttk.Frame(btn_bar, style="Card.TFrame")
+    btn_grid.pack(anchor="w", pady=(6, 0))
+
+    all_btns = [
+        ("↻ Refresh Now", refresh_devices),
+        ("🔍 Inspect Device", inspect_selected_device),
+        ("🏷 Rename Device", rename_selected_device),
+        ("📶 Ping Device", ping_selected_device),
+        ("📋 Copy IP", copy_selected_ip),
+        ("⚡ Kick Stream", kick_selected_stream),
+        ("🚫 Block Device", block_selected_ip),
+        ("✅ Unblock IP", unblock_ip_prompt),
+        ("📊 Export CSV", export_clients_csv),
+        ("🧹 Clear History", clear_device_history),
+        ("📡 Scan Wi-Fi", scan_wifi_devices),
+        ("🔆 Wake Device", wake_selected_device),
+    ]
+
+    for idx, (label, cmd) in enumerate(all_btns):
+        r_idx = idx // 3
+        c_idx = idx % 3
+        ttk.Button(btn_grid, text=label, command=cmd, width=16).grid(row=r_idx, column=c_idx, padx=3, pady=2)
 
     def loop():
         if auto_var.get():
             refresh_devices()
-        tab_clients.after(5000, loop)
+        tab_clients.after(4000, loop)
 
     refresh_devices()
-    tab_clients.after(5000, loop)
-
-import random as _rand
-import string as _str
-import tarfile as _tar
+    tab_clients.after(4000, loop)
 
 def build_pro_settings_tab(tab_settings, app_ref):
     for w in tab_settings.winfo_children():
