@@ -3,7 +3,7 @@ import http.server, socketserver, urllib.parse, json, os, hashlib
 PORT = 8080
 SERVER_IP = "192.168.3.38"
 USERNAME = "abbas"
-PASSWORD = "123"
+PASSWORD = "Sa1DuQOxkFm0"
 MEDIA_DIR = os.path.expanduser("~/media")
 POSTER_DIR = os.path.join(MEDIA_DIR, ".posters")
 VALID_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".ts", ".webm")
@@ -26,14 +26,14 @@ def scan_library():
             full_path = os.path.join(root, file)
             rel_path = os.path.relpath(full_path, MEDIA_DIR)
             parts = rel_path.split(os.sep)
-            ext = os.path.splitext(file)[1].lstrip(".")
-            title = os.path.splitext(file)[0]
+            ext = os.path.splitext(file).lstrip(".")
+            title = os.path.splitext(file)
             encoded = urllib.parse.quote(rel_path)
             direct_url = f"http://{SERVER_IP}/media/{encoded}"
             poster_url = get_poster_url(rel_path)
 
-            if len(parts) >= 2 and parts[0].lower() == "series":
-                show_name = parts[1]
+            if len(parts) >= 2 and parts.lower() == "series":
+                show_name = parts
                 if show_name not in series_map:
                     sid = s_idx
                     s_idx += 1
@@ -48,8 +48,8 @@ def scan_library():
                     series_map[show_name]["cover"] = poster_url
                 sid = series_map[show_name]["series_id"]
                 season_num = "1"
-                if len(parts) >= 4 and "season" in parts[2].lower():
-                    digits = "".join(c for c in parts[2] if c.isdigit())
+                if len(parts) >= 4 and "season" in parts.lower():
+                    digits = "".join(c for c in parts if c.isdigit())
                     season_num = digits or "1"
                 ep_map[sid].setdefault(season_num, []).append({
                     "id": str(e_idx), "episode_num": len(ep_map[sid][season_num]) + 1,
@@ -60,10 +60,10 @@ def scan_library():
                 e_idx += 1
             else:
                 cat_name = "Linux Movies"
-                if len(parts) >= 3 and parts[0].lower() == "movies":
-                    cat_name = parts[1]
-                elif len(parts) >= 2 and parts[0].lower() != "movies":
-                    cat_name = parts[0]
+                if len(parts) >= 3 and parts.lower() == "movies":
+                    cat_name = parts
+                elif len(parts) >= 2 and parts.lower() != "movies":
+                    cat_name = parts
                 if cat_name not in vod_cats:
                     vod_cats[cat_name] = str(c_idx)
                     c_idx += 1
@@ -82,11 +82,11 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(parsed.query)
-        action = params.get("action", [""])[0]
+        action = params.get("action", [""])
         movies, cat_list, series_list, ep_map = scan_library()
 
         if parsed.path.startswith("/movie/"):
-            stream_id = int(os.path.splitext(parsed.path.strip("/").split("/")[-1])[0])
+            stream_id = int(os.path.splitext(parsed.path.strip("/").split("/")[-1]))
             for m in movies:
                 if m["stream_id"] == stream_id:
                     self.send_response(302)
@@ -97,7 +97,7 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path.startswith("/series/"):
-            ep_id = os.path.splitext(parsed.path.strip("/").split("/")[-1])[0]
+            ep_id = os.path.splitext(parsed.path.strip("/").split("/")[-1])
             for seasons in ep_map.values():
                 for eps in seasons.values():
                     for ep in eps:
@@ -127,10 +127,10 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
         if action == "get_vod_categories":
             resp = cat_list
         elif action == "get_vod_streams":
-            cid = params.get("category_id", [None])[0]
+            cid = params.get("category_id", [None])
             resp = [m for m in movies if m["category_id"] == cid] if cid else movies
         elif action == "get_vod_info":
-            vod_id = int(params.get("vod_id", ["1"])[0])
+            vod_id = int(params.get("vod_id", ["1"]))
             movie = next((m for m in movies if m["stream_id"] == vod_id), {})
             resp = {"info": {"name": movie.get("name", "Movie"), "movie_image": movie.get("stream_icon", ""), "plot": "Home VOD", "rating": "5"}, "movie_data": movie}
         elif action == "get_series_categories":
@@ -138,11 +138,24 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
         elif action == "get_series":
             resp = series_list
         elif action == "get_series_info":
-            sid = int(params.get("series_id", ["1"])[0])
+            sid = int(params.get("series_id", ["1"]))
             info = next((s for s in series_list if s["series_id"] == sid), {})
             resp = {"seasons": [], "info": info, "episodes": ep_map.get(sid, {})}
-        elif action in ("get_live_categories", "get_live_streams"):
-            resp = []
+        elif action == "get_live_categories":
+            resp = [{"category_id": "99", "category_name": "Custom Live TV", "parent_id": 0}]
+        elif action == "get_live_streams":
+            live_file = os.path.expanduser("~/live_channels.m3u")
+            streams, l_idx, cur_name = [], 1, "Live Channel"
+            if os.path.exists(live_file):
+                with open(live_file, "r", encoding="utf-8") as lf:
+                    for line in lf:
+                        line = line.strip()
+                        if line.startswith("#EXTINF:"):
+                            cur_name = line.split(",")[-1].strip() or f"Channel {l_idx}"
+                        elif line.startswith("http"):
+                            streams.append({"num": l_idx, "name": cur_name, "stream_type": "live", "stream_id": l_idx, "stream_icon": "", "epg_channel_id": "", "added": "1700000000", "category_id": "99", "custom_sid": "", "tv_archive": 0, "direct_source": line, "tv_archive_duration": 0})
+                            l_idx += 1
+            resp = streams
         else:
             resp = {
                 "user_info": {"username": USERNAME, "password": PASSWORD, "auth": 1, "status": "Active",

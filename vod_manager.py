@@ -68,7 +68,8 @@ class VODControlPanel:
         self.tab_settings = vod_addons.make_tab_scrollable(self.tab_settings)
 
         self.build_dashboard_tab()
-        self.build_media_tab()
+        vod_addons.build_tailscale_card(self.tab_dash, self)
+        vod_addons.build_pro_media_tab(self.tab_media, self)
         vod_addons.build_pro_downloader_tab(self.tab_dl, self.log, self.populate_media_tree, self.generate_thumbnails)
         vod_addons.build_pro_clients_tab(self.tab_clients, self.log)
         vod_addons.build_pro_settings_tab(self.tab_settings, self)
@@ -576,7 +577,7 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
             info = next((s for s in series_list if s["series_id"] == sid), {{}})
             resp = {{"seasons": [], "info": info, "episodes": ep_map.get(sid, {{}})}}
         elif action == "get_live_categories":
-            resp = [{"category_id": "99", "category_name": "Custom Live TV", "parent_id": 0}]
+            resp = [{{"category_id": "99", "category_name": "Custom Live TV", "parent_id": 0}}]
         elif action == "get_live_streams":
             live_file = os.path.expanduser("~/live_channels.m3u")
             streams, l_idx, cur_name = [], 1, "Live Channel"
@@ -585,9 +586,9 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
                     for line in lf:
                         line = line.strip()
                         if line.startswith("#EXTINF:"):
-                            cur_name = line.split(",")[-1].strip() or f"Channel {l_idx}"
+                            cur_name = line.split(",")[-1].strip() or f"Channel {{l_idx}}"
                         elif line.startswith("http"):
-                            streams.append({"num": l_idx, "name": cur_name, "stream_type": "live", "stream_id": l_idx, "stream_icon": "", "epg_channel_id": "", "added": "1700000000", "category_id": "99", "custom_sid": "", "tv_archive": 0, "direct_source": line, "tv_archive_duration": 0})
+                            streams.append({{"num": l_idx, "name": cur_name, "stream_type": "live", "stream_id": l_idx, "stream_icon": "", "epg_channel_id": "", "added": "1700000000", "category_id": "99", "custom_sid": "", "tv_archive": 0, "direct_source": line, "tv_archive_duration": 0}})
                             l_idx += 1
             resp = streams
         else:
@@ -691,6 +692,9 @@ with socketserver.TCPServer(("", PORT), XtreamHandler) as httpd:
         self.log(f"Opened {MEDIA_DIR}")
 
     def populate_media_tree(self):
+        if threading.current_thread() is not threading.main_thread():
+            self.root.after(0, self.populate_media_tree)
+            return
         query = self.search_var.get().lower().strip() if hasattr(self, "search_var") else ""
         for item in self.media_tree.get_children():
             self.media_tree.delete(item)

@@ -373,7 +373,7 @@ def start_web_remote(ip, log_fn):
                 for f in sorted(files):
                     if f.lower().endswith(VALID_EXTS):
                         rel = os.path.relpath(os.path.join(r, f), MEDIA_DIR)
-                        url = f"http://{ip}/media/{urllib.parse.quote(rel)}"
+                        url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(rel)}"
                         items_html += f'<li><a href="{url}" target="_blank">{rel}</a></li>'
             html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>Home VOD Web Player</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px}}
@@ -445,7 +445,8 @@ def start_enhanced_web_player(ip, log_fn):
 
             video_box = ""
             if play_rel:
-                v_url = f"http://{ip}/media/{urllib.parse.quote(play_rel)}"
+                req_host = self.headers.get("Host", ip).split(":", 1)[0][0]
+                v_url = f"http://{req_host}/media/{urllib.parse.quote(play_rel)}"
                 video_box = f'''
                 <div style="background:#020617;padding:14px;border-radius:10px;margin-bottom:18px;">
                   <h3 style="margin:0 0 10px 0;color:#4ade80;">Now Playing: {play_rel}</h3>
@@ -505,7 +506,7 @@ def start_cinema_grid_player(ip, log_fn):
 
             video_box = ""
             if play_rel:
-                v_url = f"http://{ip}/media/{urllib.parse.quote(play_rel)}"
+                v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
                 video_box = f'''
                 <div style="background:#020617;padding:16px;border-radius:12px;margin-bottom:20px;border:1px solid #334155;">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -529,7 +530,7 @@ def start_cinema_grid_player(ip, log_fn):
                     if f.lower().endswith(VALID_EXTS):
                         rel = os.path.relpath(os.path.join(r, f), MEDIA_DIR)
                         h = hashlib.md5(rel.encode("utf-8")).hexdigest() + ".jpg"
-                        poster_tag = f'<img src="http://{ip}/media/.posters/{h}" style="width:100%;height:130px;object-fit:cover;border-radius:6px;margin-bottom:8px;">' if os.path.exists(os.path.join(POSTER_DIR, h)) else '<div style="width:100%;height:130px;background:#0f172a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#64748b;margin-bottom:8px;">🎬 No Poster</div>'
+                        poster_tag = f'<img src="http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/.posters/{h}" style="width:100%;height:130px;object-fit:cover;border-radius:6px;margin-bottom:8px;">' if os.path.exists(os.path.join(POSTER_DIR, h)) else '<div style="width:100%;height:130px;background:#0f172a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#64748b;margin-bottom:8px;">🎬 No Poster</div>'
                         href = f"/?play={urllib.parse.quote(rel)}"
                         cat = os.path.dirname(rel) or "Movies"
                         cards_html += f'<a class="card" data-title="{rel.lower()}" href="{href}">{poster_tag}<div style="font-size:11px;color:#38bdf8;">{cat}</div><div style="font-size:13px;font-weight:bold;color:#f8fafc;margin-top:2px;">{os.path.splitext(f)}</div></a>'
@@ -589,7 +590,7 @@ def start_pro_cinema_player(ip, log_fn):
 
             video_box = ""
             if play_rel:
-                v_url = f"http://{ip}/media/{urllib.parse.quote(play_rel)}"
+                v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
                 safe_key = hashlib.md5(play_rel.encode("utf-8")).hexdigest()
                 video_box = f'''
                 <div style="background:#020617;padding:16px;border-radius:12px;margin-bottom:20px;border:1px solid #334155;">
@@ -621,7 +622,7 @@ def start_pro_cinema_player(ip, log_fn):
                     if f.lower().endswith(VALID_EXTS):
                         rel = os.path.relpath(os.path.join(r, f), MEDIA_DIR)
                         h = hashlib.md5(rel.encode("utf-8")).hexdigest() + ".jpg"
-                        poster_tag = f'<img src="http://{ip}/media/.posters/{h}" style="width:100%;height:135px;object-fit:cover;border-radius:6px;margin-bottom:8px;">' if os.path.exists(os.path.join(POSTER_DIR, h)) else '<div style="width:100%;height:135px;background:#0f172a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#64748b;margin-bottom:8px;">🎬 Video</div>'
+                        poster_tag = f'<img src="http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/.posters/{h}" style="width:100%;height:135px;object-fit:cover;border-radius:6px;margin-bottom:8px;">' if os.path.exists(os.path.join(POSTER_DIR, h)) else '<div style="width:100%;height:135px;background:#0f172a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#64748b;margin-bottom:8px;">🎬 Video</div>'
                         href = f"/?play={urllib.parse.quote(rel)}"
                         cat = os.path.dirname(rel).split(os.sep)[0] if os.path.dirname(rel) else "Movies"
                         cats.add(cat)
@@ -955,7 +956,8 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
     prog_bar.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(4, 4))
     ttk.Label(dl_card, textvariable=status_var, font=("Monospace", 9), foreground="#93c5fd").grid(row=6, column=0, columnspan=4, sticky="w", pady=(0, 8))
 
-    dl_log = scrolledtext.ScrolledText(tab_dl, height=11, bg="#020617", fg="#e2e8f0", font=("Monospace", 9), relief="flat")
+    log_card = ttk.Frame(tab_dl, style="Card.TFrame", padding=10)
+    dl_log = scrolledtext.ScrolledText(log_card, height=11, bg="#020617", fg="#e2e8f0", font=("Monospace", 9), relief="flat")
 
     def dlog(msg):
         dl_log.insert(tk.END, msg + "\n")
@@ -1013,7 +1015,9 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
         def worker():
             global _dl_proc
             try:
-                _dl_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+                env_u = dict(os.environ)
+                env_u["PYTHONUNBUFFERED"] = "1"
+                _dl_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env_u)
                 for raw_line in _dl_proc.stdout:
                     line = raw_line.strip()
                     if not line:
@@ -1027,8 +1031,11 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
                 rc = _dl_proc.wait()
                 if rc == 0:
                     subprocess.run(["chmod", "-R", "o+rX", MEDIA_DIR], capture_output=True)
-                    tab_dl.after(0, lambda: (prog_bar.configure(value=100), status_var.set("✅ Download Complete! Generating thumbnail...")))
-                    tab_dl.after(0, thumb_fn)
+                    if "Audio Only" in q_choice:
+                        tab_dl.after(0, lambda: (prog_bar.configure(value=100), status_var.set("✅ MP3 Audio Download Complete!")))
+                    else:
+                        tab_dl.after(0, lambda: (prog_bar.configure(value=100), status_var.set("✅ Download Complete! Generating thumbnail...")))
+                        threading.Thread(target=thumb_fn, daemon=True).start()
                     tab_dl.after(0, refresh_fn)
                     tab_dl.after(0, lambda: log_fn(f"[DOWNLOADER OK] Finished saving video to ~/media/{sub_dir}"))
                     tab_dl.after(500, pop_next_queue)
@@ -1119,10 +1126,9 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
 
     dl_card.columnconfigure(1, weight=1)
 
-    log_card = ttk.Frame(tab_dl, style="Card.TFrame", padding=10)
     log_card.pack(fill="both", expand=True, pady=(0, 6))
     ttk.Label(log_card, text="Live Download Progress & yt-dlp Output", style="Title.TLabel").pack(anchor="w", pady=(0, 4))
-    dl_log.pack(in_=log_card, fill="both", expand=True)
+    dl_log.pack(fill="both", expand=True)
 
 import socket as _sock
 
@@ -1841,15 +1847,66 @@ def build_pro_settings_tab(tab_settings, app_ref):
         pw_entry.configure(show="" if show_pw_var.get() else "*")
 
     def gen_pw():
-        rnd = "".join(_rand.choices(_str.ascii_letters + _str.digits, k=10))
+        import random as _rand, string as _str
+        rnd = "".join(_rand.choices(_str.ascii_letters + _str.digits, k=12))
         app_ref.pass_var.set(rnd)
+        pw_entry.delete(0, tk.END)
+        pw_entry.insert(0, rnd)
         show_pw_var.set(True)
         pw_entry.configure(show="")
+        app_ref.log(f"[SETTINGS] Generated new strong password: {rnd}")
 
     pw_opts = ttk.Frame(cred_card, style="Card.TFrame")
     pw_opts.grid(row=2, column=2, columnspan=2, sticky="w", padx=(12, 0))
     tk.Checkbutton(pw_opts, text="Show", variable=show_pw_var, command=toggle_pw, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b").pack(side="left", padx=(0, 6))
     ttk.Button(pw_opts, text="🎲 Generate Strong Password", command=gen_pw).pack(side="left")
+
+    def install_web_player_boot():
+        daemon_py = os.path.join(HOME, "web_player_daemon.py")
+        script_body = """import os, threading, time
+import vod_addons
+
+class DummyApp:
+    def __init__(self):
+        self.ip_var = type("V", (), {"get": lambda s: "0.0.0.0"})()
+    def log(self, msg):
+        print(msg, flush=True)
+
+if __name__ == "__main__":
+    vod_addons.start_pro_cinema_player("0.0.0.0", print)
+    while True:
+        time.sleep(3600)
+"""
+        with open(daemon_py, "w", encoding="utf-8") as df:
+            df.write(script_body)
+
+        svc_content = f"""[Unit]
+Description=Home VOD Cinema Pro Web Player (Port 8093)
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={os.environ.get("USER", "abbas")}
+WorkingDirectory={HOME}
+ExecStart=/usr/bin/python3 {daemon_py}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+"""
+        tmp_svc = "/tmp/vod-webplayer.service"
+        with open(tmp_svc, "w", encoding="utf-8") as sf:
+            sf.write(svc_content)
+
+        cmd = f"mv {tmp_svc} /etc/systemd/system/vod-webplayer.service && systemctl daemon-reload && systemctl enable --now vod-webplayer.service"
+        res = subprocess.run(["pkexec", "bash", "-c", cmd], capture_output=True, text=True)
+        if res.returncode == 0:
+            app_ref.log("[BOOT OK] Installed & started vod-webplayer.service (Port 8093 auto-boots 24/7)!")
+            messagebox.showinfo("Auto-Boot Enabled", "Cinema Pro Web Player (Port 8093) is now enabled on boot and running 24/7!")
+        else:
+            app_ref.log(f"[BOOT] Notice: {res.stderr.strip()}")
 
     def save_all_creds():
         p_str = port_var.get().strip()
@@ -1875,7 +1932,8 @@ def build_pro_settings_tab(tab_settings, app_ref):
     def refresh_boot_status():
         ng = subprocess.run(["systemctl", "is-enabled", "nginx"], capture_output=True, text=True).stdout.strip()
         xt = subprocess.run(["systemctl", "is-enabled", "xtream-vod.service"], capture_output=True, text=True).stdout.strip()
-        boot_status_var.set(f"Nginx Boot: {ng.upper() or 'DISABLED'}   |   Xtream VOD Boot: {xt.upper() or 'DISABLED'}")
+        wp = subprocess.run(["systemctl", "is-enabled", "vod-webplayer.service"], capture_output=True, text=True).stdout.strip()
+        boot_status_var.set(f"Nginx: {ng.upper() or 'DISABLED'}  |  Xtream: {xt.upper() or 'DISABLED'}  |  Web Player (8093): {wp.upper() or 'DISABLED'}")
 
     def do_enable_boot():
         app_ref.enable_autoboot()
@@ -1889,6 +1947,7 @@ def build_pro_settings_tab(tab_settings, app_ref):
     btn_row.pack(fill="x")
     ttk.Button(btn_row, text="✅ Enable Auto-Start on Boot", command=do_enable_boot).pack(side="left", padx=(0, 8))
     ttk.Button(btn_row, text="❌ Disable Auto-Start", command=do_disable_boot).pack(side="left", padx=(0, 8))
+    ttk.Button(btn_row, text="🌍 Auto-Boot Web Player (8093)", command=lambda: (install_web_player_boot(), tab_settings.after(600, refresh_boot_status))).pack(side="left", padx=(0, 8))
     ttk.Button(btn_row, text="↻ Check Boot Status", command=refresh_boot_status).pack(side="left")
 
     # 3. Static Local IP Helper Card
@@ -1918,10 +1977,166 @@ def build_pro_settings_tab(tab_settings, app_ref):
 
     ttk.Button(net_card, text="📌 Lock Current IP as Permanent Static IP", command=lock_static_ip).pack(anchor="w")
 
+    def open_live_tv_editor():
+        m3u_path = os.path.join(HOME, "live_channels.m3u")
+        win = tk.Toplevel(tab_settings)
+        win.title("Live TV Channels Editor (~/live_channels.m3u)")
+        win.geometry("560x420")
+        win.configure(bg="#1e293b")
+
+        tk.Label(win, text="📺 Custom Live TV Channels (Xtream Live Streams)", bg="#1e293b", fg="#38bdf8", font=("Sans", 11, "bold")).pack(anchor="w", padx=14, pady=(12, 4))
+        tk.Label(win, text="Add channel names and .m3u8 / .ts stream URLs below. They appear immediately in your IPTV app under 'Custom Live TV'.", bg="#1e293b", fg="#cbd5e1", font=("Sans", 8), wraplength=520, justify="left").pack(anchor="w", padx=14, pady=(0, 8))
+
+        add_f = ttk.Frame(win, style="Card.TFrame")
+        add_f.pack(fill="x", padx=14, pady=(0, 8))
+        ch_name_v = tk.StringVar()
+        ch_url_v = tk.StringVar()
+        ttk.Label(add_f, text="Name:").pack(side="left", padx=(0, 4))
+        ttk.Entry(add_f, textvariable=ch_name_v, width=18).pack(side="left", padx=(0, 8))
+        ttk.Label(add_f, text="Stream URL:").pack(side="left", padx=(0, 4))
+        ttk.Entry(add_f, textvariable=ch_url_v, width=26).pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        listbox = tk.Listbox(win, bg="#020617", fg="#f8fafc", selectbackground="#2563eb", font=("Monospace", 9), relief="flat")
+        listbox.pack(fill="both", expand=True, padx=14, pady=4)
+
+        channels = []
+        if os.path.exists(m3u_path):
+            with open(m3u_path, "r", encoding="utf-8", errors="replace") as f:
+                cur_n = "Live Channel"
+                for line in f:
+                    s = line.strip()
+                    if s.startswith("#EXTINF:"):
+                        cur_n = s.split(",")[-1].strip() or "Live Channel"
+                    elif s.startswith("http"):
+                        channels.append((cur_n, s))
+                        listbox.insert(tk.END, f"{cur_n}  ->  {s}")
+
+        def save_m3u():
+            with open(m3u_path, "w", encoding="utf-8") as f:
+                f.write("#EXTM3U\n")
+                for n, u in channels:
+                    f.write(f"#EXTINF:-1,{n}\n{u}\n")
+            app_ref.log(f"[LIVE TV] Saved {len(channels)} channel(s) to ~/live_channels.m3u")
+
+        def add_ch():
+            n = ch_name_v.get().strip()
+            u = ch_url_v.get().strip()
+            if not n or not u.startswith("http"):
+                messagebox.showwarning("Invalid Input", "Enter a channel name and valid http(s) stream URL.", parent=win)
+                return
+            channels.append((n, u))
+            listbox.insert(tk.END, f"{n}  ->  {u}")
+            ch_name_v.set("")
+            ch_url_v.set("")
+            save_m3u()
+
+        def del_ch():
+            sel = listbox.curselection()
+            if sel:
+                idx = sel.__getitem__(0)
+                channels.pop(idx)
+                listbox.delete(idx)
+                save_m3u()
+
+        ttk.Button(add_f, text="➕ Add", command=add_ch, width=8).pack(side="right")
+
+        b_row = ttk.Frame(win, style="Card.TFrame")
+        b_row.pack(fill="x", padx=14, pady=(6, 12))
+        ttk.Button(b_row, text="🗑 Delete Selected Channel", command=del_ch).pack(side="left")
+        ttk.Button(b_row, text="✅ Done", command=win.destroy, width=10).pack(side="right")
+
+    # Nightly Library Auto-Sync Card
+    sync_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    sync_card.pack(fill="x", pady=8)
+    ttk.Label(sync_card, text="Nightly Automatic Library Maintenance", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
+
+    nightly_var = tk.BooleanVar(value=True)
+    nightly_hour_var = tk.StringVar(value="03:00")
+    last_ran_date = [""]
+
+    s_row = ttk.Frame(sync_card, style="Card.TFrame")
+    s_row.pack(fill="x")
+    tk.Checkbutton(
+        s_row, text="🌙 Auto-Generate Posters & Refresh Playlist Daily at:",
+        variable=nightly_var, bg="#1e293b", fg="#4ade80",
+        selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#4ade80"
+    ).pack(side="left", padx=(0, 8))
+    ttk.Combobox(
+        s_row, textvariable=nightly_hour_var,
+        values=["01:00", "02:00", "03:00", "04:00", "05:00"], width=7, state="readonly"
+    ).pack(side="left", padx=(0, 10))
+
+    def run_nightly_now():
+        app_ref.log("[AUTO-SYNC] Running library maintenance (posters + playlist sync)...")
+        def worker():
+            os.makedirs(POSTER_DIR, exist_ok=True)
+            vid_exts = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts")
+            created = 0
+            for r_d, _, files in os.walk(MEDIA_DIR):
+                if ".posters" in r_d:
+                    continue
+                for fn in files:
+                    if fn.lower().endswith(vid_exts):
+                        fv = os.path.join(r_d, fn)
+                        out_j = os.path.join(POSTER_DIR, os.path.splitext(fn).__getitem__(0) + ".jpg")
+                        if not os.path.exists(out_j):
+                            subprocess.run(["ffmpeg", "-y", "-ss", "00:00:15", "-i", fv, "-vframes", "1", "-q:v", "3", out_j], capture_output=True)
+                            if os.path.exists(out_j):
+                                created += 1
+            try:
+                app_ref.generate_m3u()
+            except Exception:
+                pass
+            app_ref.log(f"[AUTO-SYNC OK] Maintenance complete ({created} new poster(s) created).")
+            tab_settings.after(0, app_ref.populate_media_tree)
+        threading.Thread(target=worker, daemon=True).start()
+
+    ttk.Button(s_row, text="▶ Run Maintenance Now", command=run_nightly_now).pack(side="left")
+
+    def nightly_scheduler_loop():
+        if nightly_var.get():
+            import datetime as _dt
+            now = _dt.datetime.now()
+            today_str = now.strftime("%Y-%m-%d")
+            if now.strftime("%H:%M") == nightly_hour_var.get() and last_ran_date.__getitem__(0) != today_str:
+                last_ran_date.__setitem__(0, today_str)
+                run_nightly_now()
+        if tab_settings.winfo_exists():
+            tab_settings.after(30000, nightly_scheduler_loop)
+
+    nightly_scheduler_loop()
+
     # 4. Backup & Restore Card
     bak_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     bak_card.pack(fill="x", pady=8)
+    tv_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    tv_card.pack(fill="x", pady=8, before=bak_card)
+    ttk.Label(tv_card, text="Live TV Channels Manager (~/live_channels.m3u)", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
+    ttk.Button(tv_card, text="📺 Manage Live TV Channels (.m3u8)", command=open_live_tv_editor).pack(anchor="w")
+
     ttk.Label(bak_card, text="Configuration & Posters Backup / Restore", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
+
+    def create_full_backup():
+        import tarfile, datetime as _dt
+        stamp = _dt.datetime.now().strftime("%Y-%m-%d_%H%M")
+        out_tar = os.path.join(HOME, "Desktop", f"HomeVOD_FullBackup_{stamp}.tar.gz")
+        items = [
+            os.path.join(HOME, ".vod_manager.json"),
+            os.path.join(HOME, ".vod_client_names.json"),
+            os.path.join(HOME, ".vod_device_notes.json"),
+            os.path.join(HOME, "live_channels.m3u"),
+            POSTER_DIR,
+        ]
+        try:
+            with tarfile.open(out_tar, "w:gz") as tf:
+                for p in items:
+                    if os.path.exists(p):
+                        arc = os.path.relpath(p, HOME)
+                        tf.add(p, arcname=arc)
+            app_ref.log(f"[BACKUP OK] Full system backup saved to {out_tar}")
+            messagebox.showinfo("Backup Created", f"Full system backup saved to Desktop:\n\n{os.path.basename(out_tar)}")
+        except Exception as e:
+            messagebox.showerror("Backup Failed", str(e))
 
     def restore_backup():
         archive = filedialog.askopenfilename(initialdir=os.path.join(HOME, "Desktop"), title="Select HomeVOD_Backup.tar.gz", filetypes=[("Backup Archive", "*.tar.gz")])
@@ -1952,3 +2167,696 @@ def build_pro_settings_tab(tab_settings, app_ref):
     ttk.Button(bak_row, text="♻ Restore From Backup (.tar.gz)", command=restore_backup).pack(side="left")
 
     refresh_boot_status()
+
+def build_tailscale_card(parent_tab, app_ref):
+    ts_card = ttk.Frame(parent_tab, style="Card.TFrame", padding=12)
+    ts_card.pack(fill="x", pady=(0, 8), before=parent_tab.winfo_children().__getitem__(1) if len(parent_tab.winfo_children()) > 1 else None)
+
+    top = ttk.Frame(ts_card, style="Card.TFrame")
+    top.pack(fill="x", pady=(0, 6))
+    ttk.Label(top, text="🌐 Tailscale Remote Access (Share Over Internet Without Port Forwarding)", style="Title.TLabel").pack(side="left")
+
+    ts_status_var = tk.StringVar(value="Detecting Tailscale IP...")
+    ttk.Label(ts_card, textvariable=ts_status_var, font=("Monospace", 9, "bold"), foreground="#38bdf8").pack(anchor="w", pady=(0, 8))
+
+    ts_ip_holder = [""]
+
+    def refresh_ts():
+        if not shutil.which("tailscale"):
+            ts_ip_holder.__setitem__(0, "")
+            ts_status_var.set("Status: Not Installed  |  Click 'Install / Connect Tailscale' to share over internet")
+            return
+        res = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True)
+        ip_out = res.stdout.strip().splitlines()
+        if res.returncode == 0 and ip_out:
+            t_ip = ip_out.__getitem__(0).strip()
+            ts_ip_holder.__setitem__(0, t_ip)
+            port = app_ref.cfg.get("port", "8080")
+            ts_status_var.set(f"🟢 ONLINE  |  Tailscale IP: {t_ip}  |  Remote API: http://{t_ip}:{port}  |  Web Player: http://{t_ip}:8093")
+        else:
+            ts_ip_holder.__setitem__(0, "")
+            ts_status_var.set("🟡 Installed (Disconnected)  |  Click 'Install / Connect Tailscale' to sign in")
+
+    def copy_ts_xtream():
+        t_ip = ts_ip_holder.__getitem__(0)
+        if not t_ip:
+            messagebox.showinfo("Tailscale Offline", "Connect Tailscale first to get your 100.x.y.z IP.")
+            return
+        port = app_ref.cfg.get("port", "8080")
+        u = app_ref.cfg.get("user", "abbas")
+        p = app_ref.cfg.get("pass", "123")
+        txt = f"Server URL: http://{t_ip}:{port}\nUsername: {u}\nPassword: {p}\nWeb Player: http://{t_ip}:8093"
+        parent_tab.winfo_toplevel().clipboard_clear()
+        parent_tab.winfo_toplevel().clipboard_append(txt)
+        app_ref.log(f"[TAILSCALE] Copied remote invite details for {t_ip}!")
+        messagebox.showinfo("Copied Invite Details", f"Copied to clipboard:\n\n{txt}")
+
+    def show_ts_qr():
+        t_ip = ts_ip_holder.__getitem__(0)
+        if not t_ip:
+            messagebox.showinfo("Tailscale Offline", "Connect Tailscale first to generate a remote QR code.")
+            return
+        try:
+            import qrcode
+            from PIL import ImageTk
+            url = f"http://{t_ip}:8093"
+            img = qrcode.make(url).resize((240, 240))
+            win = tk.Toplevel(parent_tab)
+            win.title("Tailscale Remote Web Player QR")
+            win.geometry("300x320")
+            win.configure(bg="#1e293b")
+            tk.Label(win, text="Scan on Phone (With Tailscale ON)", bg="#1e293b", fg="#38bdf8", font=("Sans", 10, "bold")).pack(pady=(12, 6))
+            tk_img = ImageTk.PhotoImage(img)
+            lbl = tk.Label(win, image=tk_img, bg="#1e293b")
+            lbl.image = tk_img
+            lbl.pack(pady=4)
+            tk.Label(win, text=url, bg="#1e293b", fg="#f8fafc", font=("Monospace", 9)).pack(pady=(4, 10))
+        except Exception as e:
+            app_ref.log(f"[QR FAIL] {e}")
+
+    def connect_tailscale():
+        app_ref.log("[TAILSCALE] Launching Tailscale installer/login in terminal...")
+        cmd = "command -v tailscale >/dev/null 2>&1 || curl -fsSL https://tailscale.com | sh; sudo tailscale up; sudo ufw allow in on tailscale0 || true; echo 'Done! Press Enter to close...'; read"
+        subprocess.Popen(["x-terminal-emulator", "-e", "bash", "-c", cmd])
+        parent_tab.after(6000, refresh_ts)
+
+    btn_r = ttk.Frame(ts_card, style="Card.TFrame")
+    btn_r.pack(anchor="w")
+    ttk.Button(btn_r, text="↻ Refresh TS", command=refresh_ts, width=13).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="📋 Copy Invite", command=copy_ts_xtream, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="📱 Remote QR", command=show_ts_qr, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="🔗 Connect / Login", command=connect_tailscale, width=16).pack(side="left")
+
+    refresh_ts()
+
+    # Live CPU, RAM & Temperature Telemetry Bar
+    hw_frame = ttk.Frame(ts_card, style="Card.TFrame")
+    hw_frame.pack(fill="x", pady=(6, 0))
+    hw_var = tk.StringVar(value="📊 Hardware Telemetry: Reading sensors...")
+    ttk.Label(hw_frame, textvariable=hw_var, font=("Monospace", 8, "bold"), foreground="#4ade80").pack(anchor="w")
+
+    def poll_hardware_stats():
+        try:
+            # 1. CPU Load (1-min load average / core count)
+            cores = os.cpu_count() or 1
+            with open("/proc/loadavg", "r") as lf:
+                load1 = float(lf.read().split().__getitem__(0))
+            cpu_pct = min(int((load1 / cores) * 100), 100)
+
+            # 2. RAM Usage from /proc/meminfo
+            mem_tot, mem_avail = 0, 0
+            with open("/proc/meminfo", "r") as mf:
+                for line in mf:
+                    if line.startswith("MemTotal:"):
+                        mem_tot = int(line.split().__getitem__(1))
+                    elif line.startswith("MemAvailable:"):
+                        mem_avail = int(line.split().__getitem__(1))
+            used_gb = (mem_tot - mem_avail) / (1024 * 1024)
+            tot_gb = mem_tot / (1024 * 1024)
+
+            # 3. CPU Thermal Zone Temperature
+            temp_str = "N/A"
+            for tz in sorted(os.listdir("/sys/class/thermal")):
+                if tz.startswith("thermal_zone"):
+                    t_path = os.path.join("/sys/class/thermal", tz, "temp")
+                    if os.path.exists(t_path):
+                        with open(t_path, "r") as tf:
+                            val = int(tf.read().strip())
+                            if val > 1000:
+                                val = val // 1000
+                            if 20 <= val <= 115:
+                                temp_str = f"{val}°C"
+                                break
+
+            # 4. System Uptime
+            with open("/proc/uptime", "r") as uf:
+                up_sec = int(float(uf.read().split().__getitem__(0)))
+            up_h, up_m = up_sec // 3600, (up_sec % 3600) // 60
+
+            hw_var.set(f"🖥 CPU Load: {cpu_pct}% ({load1:.2f})  |  🧠 RAM: {used_gb:.1f} / {tot_gb:.1f} GB  |  🌡 Temp: {temp_str}  |  ⏱ Uptime: {up_h}h {up_m}m")
+        except Exception:
+            pass
+        if parent_tab.winfo_exists():
+            parent_tab.after(3000, poll_hardware_stats)
+
+    poll_hardware_stats()
+
+
+def build_pro_media_tab(tab_media, app_ref):
+    for w in tab_media.winfo_children():
+        w.destroy()
+
+    top_bar = ttk.Frame(tab_media, style="Card.TFrame", padding=10)
+    top_bar.pack(fill="x", pady=(10, 6))
+
+    filter_row = ttk.Frame(top_bar, style="Card.TFrame")
+    filter_row.pack(fill="x", pady=(0, 6))
+    ttk.Label(filter_row, text="🎬 Media Library Studio", style="Title.TLabel").pack(side="left")
+
+    cat_filter_var = tk.StringVar(value="All")
+    missing_poster_var = tk.BooleanVar(value=False)
+    app_ref.search_var = tk.StringVar()
+
+    ttk.Entry(filter_row, textvariable=app_ref.search_var, width=22).pack(side="right", padx=(4, 0))
+    ttk.Label(filter_row, text="🔍 Search:", style="TLabel").pack(side="right", padx=(8, 0))
+
+    tk.Checkbutton(
+        filter_row, text="🖼 Missing Poster Only", variable=missing_poster_var,
+        command=lambda: populate_pro_media(), bg="#1e293b", fg="#fbbf24",
+        selectcolor="#0f172a", activebackground="#1e293b", activeforeground="#fbbf24"
+    ).pack(side="right", padx=(8, 0))
+
+    ttk.Combobox(
+        filter_row, textvariable=cat_filter_var,
+        values=["All", "Movies", "Series", "Audio"], width=10, state="readonly"
+    ).pack(side="right", padx=(4, 0))
+    ttk.Label(filter_row, text="Category:", style="TLabel").pack(side="right")
+
+    split_frame = ttk.Frame(tab_media, style="Card.TFrame", padding=8)
+    split_frame.pack(fill="both", expand=True, pady=(0, 6))
+
+    left_tbl = ttk.Frame(split_frame, style="Card.TFrame")
+    left_tbl.pack(side="left", fill="both", expand=True, padx=(0, 8))
+
+    cols = ("cat", "title", "ext", "size", "poster", "sub")
+    mtree = ttk.Treeview(left_tbl, columns=cols, show="headings", height=15)
+    m_sort_state = {"col": None, "reverse": False}
+    m_headers = {
+        "cat": "Category",
+        "title": "File / Path",
+        "ext": "Format",
+        "size": "Size",
+        "poster": "Poster",
+        "sub": "Subtitles"
+    }
+
+    def sort_media_by(col, toggle=True):
+        if toggle:
+            if m_sort_state["col"] == col:
+                m_sort_state["reverse"] = not m_sort_state["reverse"]
+            else:
+                m_sort_state["col"] = col
+                m_sort_state["reverse"] = False
+
+        items = [(mtree.set(k, col), k) for k in mtree.get_children("")]
+
+        def m_sort_key(pair):
+            val = pair.__getitem__(0).strip()
+            if col == "size":
+                try:
+                    parts = val.split()
+                    num = float(parts.__getitem__(0))
+                    unit = parts.__getitem__(1).upper() if len(parts) > 1 else "MB"
+                    return num * (1024.0 if "GB" in unit else 1.0)
+                except Exception:
+                    return -1.0
+            return val.lower()
+
+        items.sort(key=m_sort_key, reverse=m_sort_state["reverse"])
+        for index, (_, k) in enumerate(items):
+            mtree.move(k, "", index)
+
+        for c, title in m_headers.items():
+            arrow = (" ▼" if m_sort_state["reverse"] else " ▲") if m_sort_state["col"] == c else ""
+            mtree.heading(c, text=title + arrow, command=lambda _c=c: sort_media_by(_c, True))
+
+    for c, title in m_headers.items():
+        mtree.heading(c, text=title, command=lambda _c=c: sort_media_by(_c, True))
+
+    mtree.column("cat", width=80, anchor="center")
+    mtree.column("title", width=310)
+    mtree.column("ext", width=65, anchor="center")
+    mtree.column("size", width=75, anchor="e")
+    mtree.column("poster", width=60, anchor="center")
+    mtree.column("sub", width=65, anchor="center")
+    mtree.pack(fill="both", expand=True)
+    lib_stats_var = tk.StringVar(value="Calculating library storage...")
+    ttk.Label(left_tbl, textvariable=lib_stats_var, font=("Monospace", 8, "bold"), foreground="#4ade80").pack(anchor="w", pady=(5, 0))
+    app_ref.media_tree = mtree
+
+    preview_card = ttk.Frame(split_frame, style="Card.TFrame", padding=10)
+    preview_card.pack(side="right", fill="y")
+
+    ttk.Label(preview_card, text="Live Cover & Info", style="Title.TLabel").pack(pady=(0, 6))
+    poster_canvas = tk.Label(preview_card, text="Select a video\nto preview poster", width=22, height=13, bg="#020617", fg="#64748b", font=("Sans", 9))
+    poster_canvas.pack(pady=(0, 8))
+
+    meta_var = tk.StringVar(value="No file selected")
+    ttk.Label(preview_card, textvariable=meta_var, wraplength=185, justify="left", font=("Monospace", 8), foreground="#cbd5e1").pack(anchor="w")
+
+    def get_selected_rel_path():
+        sel = mtree.selection()
+        if not sel:
+            return None
+        vals = mtree.item(sel).__getitem__("values")
+        cat = str(vals.__getitem__(0))
+        rel = str(vals.__getitem__(1))
+        if cat == "Movies":
+            return os.path.join("Movies", rel)
+        elif cat == "Series":
+            return os.path.join("Series", rel)
+        return rel
+
+    def on_select_media(event=None):
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            return
+        full_p = os.path.join(MEDIA_DIR, rel_p)
+        base_no_ext = os.path.splitext(os.path.basename(full_p)).__getitem__(0)
+        p_img_path = os.path.join(POSTER_DIR, base_no_ext + ".jpg")
+
+        if os.path.exists(p_img_path):
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(p_img_path).resize((160, 225))
+                tk_im = ImageTk.PhotoImage(im)
+                poster_canvas.configure(image=tk_im, text="", width=160, height=225)
+                poster_canvas.image = tk_im
+            except Exception:
+                poster_canvas.configure(image="", text="Poster Error", width=22, height=13)
+        else:
+            poster_canvas.configure(image="", text="No Cover Poster\n(Click Set Poster)", width=22, height=13)
+
+        sz_str = "N/A"
+        if os.path.exists(full_p):
+            b = os.path.getsize(full_p)
+            sz_str = f"{b / (1024**3):.2f} GB" if b >= 1024**3 else f"{b / (1024**2):.1f} MB"
+        srt_ok = "Yes (.srt)" if os.path.exists(os.path.splitext(full_p).__getitem__(0) + ".srt") else "None"
+        meta_var.set(f"File: {os.path.basename(full_p)}\nSize: {sz_str}\nSubtitles: {srt_ok}")
+
+    mtree.bind("<<TreeviewSelect>>", on_select_media)
+
+    def populate_pro_media():
+        if threading.current_thread() is not threading.main_thread():
+            tab_media.after(0, populate_pro_media)
+            return
+        for row in mtree.get_children():
+            mtree.delete(row)
+
+        q = app_ref.search_var.get().lower().strip()
+        c_filt = cat_filter_var.get()
+        only_no_poster = missing_poster_var.get()
+        valid_exts = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts", ".mp3", ".m4a")
+        audio_exts = (".mp3", ".m4a")
+
+        for root_dir, _, files in os.walk(MEDIA_DIR):
+            if ".posters" in root_dir:
+                continue
+            for fn in sorted(files):
+                if not fn.lower().endswith(valid_exts):
+                    continue
+                full_f = os.path.join(root_dir, fn)
+                rel_from_media = os.path.relpath(full_f, MEDIA_DIR)
+                if fn.lower().endswith(audio_exts):
+                    cat, disp_name = "Audio", rel_from_media
+                elif rel_from_media.startswith("Movies" + os.sep):
+                    cat, disp_name = "Movies", rel_from_media[len("Movies" + os.sep):]
+                elif rel_from_media.startswith("Series" + os.sep):
+                    cat, disp_name = "Series", rel_from_media[len("Series" + os.sep):]
+                else:
+                    cat, disp_name = "Other", rel_from_media
+
+                if c_filt != "All" and cat != c_filt:
+                    continue
+                base_n = os.path.splitext(fn).__getitem__(0)
+                has_poster = os.path.exists(os.path.join(POSTER_DIR, base_n + ".jpg"))
+                if only_no_poster and has_poster:
+                    continue
+                if q and q not in disp_name.lower() and q not in cat.lower():
+                    continue
+
+                sz = os.path.getsize(full_f) if os.path.exists(full_f) else 0
+                sz_txt = f"{sz / (1024**3):.1f} GB" if sz >= 1024**3 else f"{sz / (1024**2):.0f} MB"
+                has_srt = os.path.exists(os.path.splitext(full_f).__getitem__(0) + ".srt")
+                ext_txt = os.path.splitext(fn).__getitem__(1).lstrip(".").upper() or "-"
+                mtree.insert("", tk.END, values=(cat, disp_name, ext_txt, sz_txt, "✔" if has_poster else "—", "💬" if has_srt else "—"))
+
+        if m_sort_state["col"]:
+            sort_media_by(m_sort_state["col"], toggle=False)
+
+        m_cnt, s_cnt, a_cnt, tot_b = 0, 0, 0, 0
+        for row_id in mtree.get_children():
+            vals = mtree.item(row_id).__getitem__("values")
+            c_type = str(vals.__getitem__(0))
+            if c_type == "Movies":
+                m_cnt += 1
+            elif c_type == "Series":
+                s_cnt += 1
+            elif c_type == "Audio":
+                a_cnt += 1
+        for r_d, _, f_list in os.walk(MEDIA_DIR):
+            if ".posters" in r_d:
+                continue
+            for fn_s in f_list:
+                fp_s = os.path.join(r_d, fn_s)
+                if os.path.exists(fp_s):
+                    tot_b += os.path.getsize(fp_s)
+        try:
+            free_gb = shutil.disk_usage(MEDIA_DIR).free / (1024**3)
+        except Exception:
+            free_gb = 0.0
+        lib_stats_var.set(f"Shown: {len(mtree.get_children())} ({m_cnt} Movies, {s_cnt} Episodes, {a_cnt} Audio)  |  Library Size: {tot_b / (1024**3):.2f} GB  |  Free Disk: {free_gb:.1f} GB")
+
+    app_ref.populate_media_tree = populate_pro_media
+
+    def rename_or_move_media(event=None):
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select File", "Select a video or audio file first.")
+            return
+        from tkinter import simpledialog
+        new_rel = simpledialog.askstring("Rename or Move Media", "Edit filename or folder path (relative to ~/media/):", initialvalue=rel_p, parent=tab_media)
+        if not new_rel or new_rel.strip() == rel_p:
+            return
+        src_full = os.path.join(MEDIA_DIR, rel_p)
+        dst_full = os.path.join(MEDIA_DIR, new_rel.strip())
+        os.makedirs(os.path.dirname(dst_full), exist_ok=True)
+        try:
+            shutil.move(src_full, dst_full)
+            old_b = os.path.splitext(os.path.basename(src_full)).__getitem__(0)
+            new_b = os.path.splitext(os.path.basename(dst_full)).__getitem__(0)
+            for ext, folder in [(".jpg", POSTER_DIR), (".srt", None)]:
+                s_f = os.path.join(folder, old_b + ext) if folder else os.path.splitext(src_full).__getitem__(0) + ext
+                d_f = os.path.join(folder, new_b + ext) if folder else os.path.splitext(dst_full).__getitem__(0) + ext
+                if os.path.exists(s_f) and s_f != d_f:
+                    shutil.move(s_f, d_f)
+            app_ref.log(f"[MEDIA] Renamed/Moved: {rel_p} -> {new_rel.strip()}")
+            populate_pro_media()
+        except Exception as e:
+            messagebox.showerror("Rename Failed", str(e))
+
+    def inspect_ffprobe_info():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select File", "Select a media file first.")
+            return
+        full_p = os.path.join(MEDIA_DIR, rel_p)
+        res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,bit_rate:stream=codec_name,codec_type,width,height", "-of", "default=noprint_wrappers=1", full_p], capture_output=True, text=True)
+        messagebox.showinfo(f"Media Info — {os.path.basename(full_p)}", res.stdout.strip() or "No metadata found.")
+
+    def copy_direct_stream_url():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select File", "Select a media file first.")
+            return
+        encoded = "/".join([urllib.parse.quote(p) for p in rel_p.split(os.sep)])
+        lan_url = f"http://{app_ref.ip_var.get()}/media/{encoded}"
+        ts_res = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True)
+        ts_ip = ts_res.stdout.strip().splitlines().__getitem__(0) if ts_res.returncode == 0 and ts_res.stdout.strip() else ""
+        clip_txt = f"{lan_url}\nhttp://{ts_ip}/media/{encoded}" if ts_ip else lan_url
+        tab_media.winfo_toplevel().clipboard_clear()
+        tab_media.winfo_toplevel().clipboard_append(clip_txt)
+        app_ref.log(f"[MEDIA] Copied stream URL for {os.path.basename(rel_p)}")
+        messagebox.showinfo("Stream Link Copied", f"Copied:\n\n{clip_txt}")
+
+    def set_pro_poster():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select Media", "Select a movie or episode first.")
+            return
+        from tkinter import filedialog
+        img_f = filedialog.askopenfilename(
+            title="Select Cover Poster Image",
+            filetypes=[("Image Files", "*.jpg *.jpeg *.png *.webp")],
+            parent=tab_media
+        )
+        if not img_f:
+            return
+        os.makedirs(POSTER_DIR, exist_ok=True)
+        base_n = os.path.splitext(os.path.basename(rel_p)).__getitem__(0)
+        dst_jpg = os.path.join(POSTER_DIR, base_n + ".jpg")
+        try:
+            from PIL import Image
+            im = Image.open(img_f).convert("RGB")
+            im.save(dst_jpg, "JPEG", quality=90)
+            app_ref.log(f"[POSTERS] Saved custom poster for {base_n}")
+            populate_pro_media()
+            on_select_media()
+        except Exception as e:
+            messagebox.showerror("Poster Error", str(e))
+
+    def attach_pro_srt():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select Media", "Select a video first.")
+            return
+        from tkinter import filedialog
+        srt_f = filedialog.askopenfilename(
+            title="Select .SRT Subtitle File",
+            filetypes=[("SubRip Subtitles", "*.srt")],
+            parent=tab_media
+        )
+        if not srt_f:
+            return
+        full_v = os.path.join(MEDIA_DIR, rel_p)
+        dst_srt = os.path.splitext(full_v).__getitem__(0) + ".srt"
+        shutil.copy2(srt_f, dst_srt)
+        app_ref.log(f"[SUBTITLES] Attached .srt subtitle to {os.path.basename(full_v)}")
+        populate_pro_media()
+        on_select_media()
+
+    def delete_pro_media():
+        sels = mtree.selection()
+        if not sels:
+            messagebox.showinfo("Select Media", "Select one or more files to delete.")
+            return
+        paths = []
+        for s in sels:
+            vals = mtree.item(s).__getitem__("values")
+            cat = str(vals.__getitem__(0))
+            rel = str(vals.__getitem__(1))
+            r_p = os.path.join("Movies", rel) if cat == "Movies" else (os.path.join("Series", rel) if cat == "Series" else rel)
+            paths.append(r_p)
+        if not messagebox.askyesno("Confirm Delete", f"Permanently delete {len(paths)} selected file(s) and their matching posters/subtitles?"):
+            return
+        for r_p in paths:
+            full_f = os.path.join(MEDIA_DIR, r_p)
+            base_n = os.path.splitext(os.path.basename(full_f)).__getitem__(0)
+            for target_f in [full_f, os.path.join(POSTER_DIR, base_n + ".jpg"), os.path.splitext(full_f).__getitem__(0) + ".srt"]:
+                if os.path.exists(target_f):
+                    try:
+                        os.remove(target_f)
+                    except Exception:
+                        pass
+            app_ref.log(f"[MEDIA] Deleted {r_p}")
+        poster_canvas.configure(image="", text="Select a video\nto preview poster", width=22, height=13)
+        meta_var.set("No file selected")
+        populate_pro_media()
+
+    def convert_selected_to_mp4():
+        sels = mtree.selection()
+        targets = []
+        if sels:
+            for s in sels:
+                vals = mtree.item(s).__getitem__("values")
+                cat = str(vals.__getitem__(0))
+                rel = str(vals.__getitem__(1))
+                r_p = os.path.join("Movies", rel) if cat == "Movies" else (os.path.join("Series", rel) if cat == "Series" else rel)
+                full_p = os.path.join(MEDIA_DIR, r_p)
+                if os.path.exists(full_p) and not full_p.lower().endswith((".mp4", ".mp3", ".m4a")):
+                    targets.append(full_p)
+        else:
+            if not messagebox.askyesno("Scan Entire Library?", "No non-MP4 files selected.\n\nScan entire ~/media library and convert all MKV/AVI/MOV files to MP4?"):
+                return
+            for root_dir, _, files in os.walk(MEDIA_DIR):
+                if ".posters" in root_dir:
+                    continue
+                for fn in files:
+                    if fn.lower().endswith((".mkv", ".avi", ".mov", ".ts", ".webm")):
+                        targets.append(os.path.join(root_dir, fn))
+
+        if not targets:
+            messagebox.showinfo("Nothing to Convert", "All selected files are already MP4 or audio.")
+            return
+
+        if not messagebox.askyesno("Confirm Smart-TV MP4 Conversion", f"Convert {len(targets)} video(s) to Smart-TV compatible MP4 in background?"):
+            return
+
+        def worker():
+            done = 0
+            for idx, src in enumerate(targets, 1):
+                base_no_ext = os.path.splitext(src).__getitem__(0)
+                dst_mp4 = base_no_ext + ".mp4"
+                app_ref.log(f"[MP4 CONVERT {idx}/{len(targets)}] Converting {os.path.basename(src)}...")
+                # Fast remux first; fallback to H.264/AAC transcode if codec is incompatible
+                res = subprocess.run(["ffmpeg", "-y", "-i", src, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", dst_mp4], capture_output=True)
+                if res.returncode != 0 or not os.path.exists(dst_mp4):
+                    res = subprocess.run(["ffmpeg", "-y", "-i", src, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", dst_mp4], capture_output=True)
+                if res.returncode == 0 and os.path.exists(dst_mp4) and os.path.getsize(dst_mp4) > 10000:
+                    try:
+                        os.remove(src)
+                    except Exception:
+                        pass
+                    done += 1
+            app_ref.log(f"[MP4 CONVERT OK] Finished converting {done}/{len(targets)} file(s) to MP4!")
+            tab_media.after(0, populate_pro_media)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def fetch_online_subtitles():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select Video", "Select a movie or episode first.")
+            return
+        full_v = os.path.join(MEDIA_DIR, rel_p)
+        from tkinter import simpledialog
+        lang = simpledialog.askstring(
+            "Fetch Online Subtitles",
+            "Enter subtitle language code (en = English, ar = Arabic):",
+            initialvalue="en",
+            parent=tab_media
+        )
+        if not lang:
+            return
+        lang = lang.strip().lower()
+        app_ref.log(f"[SUBTITLES] Searching online ({lang}) subtitles for {os.path.basename(full_v)}...")
+
+        def worker():
+            if not shutil.which("subliminal"):
+                app_ref.log("[SUBTITLES] Installing subliminal subtitle engine...")
+                subprocess.run(["pip", "install", "-q", "subliminal", "--break-system-packages"], capture_output=True)
+            sub_bin = shutil.which("subliminal") or os.path.expanduser("~/.local/bin/subliminal")
+            if not os.path.exists(sub_bin):
+                tab_media.after(0, lambda: messagebox.showerror("Install Required", "Run 'pip install subliminal --break-system-packages' in terminal first."))
+                return
+            subprocess.run([sub_bin, "download", "-l", lang, "-s", full_v], capture_output=True, text=True)
+            expected_srt = os.path.splitext(full_v).__getitem__(0) + ".srt"
+            if os.path.exists(expected_srt):
+                app_ref.log(f"[SUBTITLES OK] Downloaded {lang.upper()} .srt for {os.path.basename(full_v)}!")
+                tab_media.after(0, populate_pro_media)
+                tab_media.after(0, on_select_media)
+            else:
+                app_ref.log(f"[SUBTITLES] No matching {lang.upper()} subtitle found online.")
+                tab_media.after(0, lambda: messagebox.showinfo("Not Found", f"No matching {lang.upper()} subtitle was found for:\n{os.path.basename(full_v)}"))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def trim_selected_video():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select Video", "Select a video file to trim first.")
+            return
+        full_v = os.path.join(MEDIA_DIR, rel_p)
+        win = tk.Toplevel(tab_media)
+        win.title(f"Trim Video — {os.path.basename(full_v)}")
+        win.geometry("410x230")
+        win.configure(bg="#1e293b")
+
+        tk.Label(win, text="✂ Lossless Video Trimmer (FFmpeg Fast Copy)", bg="#1e293b", fg="#38bdf8", font=("Sans", 11, "bold")).pack(anchor="w", padx=16, pady=(12, 8))
+
+        f1 = ttk.Frame(win, style="Card.TFrame")
+        f1.pack(fill="x", padx=16, pady=4)
+        tk.Label(f1, text="Start Time (HH:MM:SS):", bg="#1e293b", fg="#f8fafc", width=22, anchor="w").pack(side="left")
+        start_v = tk.StringVar(value="00:00:00")
+        ttk.Entry(f1, textvariable=start_v, width=14).pack(side="left")
+
+        f2 = ttk.Frame(win, style="Card.TFrame")
+        f2.pack(fill="x", padx=16, pady=4)
+        tk.Label(f2, text="End Time (optional):", bg="#1e293b", fg="#f8fafc", width=22, anchor="w").pack(side="left")
+        end_v = tk.StringVar(value="")
+        ttk.Entry(f2, textvariable=end_v, width=14).pack(side="left")
+
+        replace_orig = tk.BooleanVar(value=False)
+        tk.Checkbutton(win, text="Replace original file after trimming", variable=replace_orig, bg="#1e293b", fg="#fbbf24", selectcolor="#0f172a", activebackground="#1e293b").pack(anchor="w", padx=16, pady=(6, 10))
+
+        def run_trim():
+            st = start_v.get().strip() or "00:00:00"
+            et = end_v.get().strip()
+            rep = replace_orig.get()
+            win.destroy()
+
+            base_n, ext = os.path.splitext(full_v)
+            out_v = f"{base_n}_trimmed{ext}"
+            cmd = ["ffmpeg", "-y", "-ss", st, "-i", full_v]
+            if et:
+                cmd.extend(["-to", et])
+            cmd.extend(["-c", "copy", "-avoid_negative_ts", "make_zero", out_v])
+
+            app_ref.log(f"[TRIM] Trimming {os.path.basename(full_v)} from {st}...")
+            def worker():
+                res = subprocess.run(cmd, capture_output=True, text=True)
+                if res.returncode == 0 and os.path.exists(out_v) and os.path.getsize(out_v) > 5000:
+                    if rep:
+                        shutil.move(out_v, full_v)
+                        app_ref.log(f"[TRIM OK] Replaced original file: {os.path.basename(full_v)}")
+                    else:
+                        app_ref.log(f"[TRIM OK] Saved trimmed clip: {os.path.basename(out_v)}")
+                    tab_media.after(0, populate_pro_media)
+                else:
+                    app_ref.log(f"[TRIM FAIL] {res.stderr.splitlines().__getitem__(-1) if res.stderr else 'FFmpeg error'}")
+            threading.Thread(target=worker, daemon=True).start()
+
+        ttk.Button(win, text="✂ Trim & Save", command=run_trim, width=16).pack(pady=4)
+
+    def play_pro_media():
+        rel_p = get_selected_rel_path()
+        if not rel_p:
+            messagebox.showinfo("Select Media", "Select a video or audio file in the library first.")
+            return
+        full_p = os.path.join(MEDIA_DIR, rel_p)
+        if not os.path.exists(full_p):
+            messagebox.showerror("File Not Found", f"Could not find:\n{full_p}")
+            return
+        player = shutil.which("vlc") or shutil.which("mpv") or shutil.which("ffplay") or shutil.which("xdg-open")
+        if not player:
+            messagebox.showerror("No Player Found", "Install VLC or MPV (sudo apt install vlc) to play media.")
+            return
+        app_ref.log(f"[PLAYER] Playing {os.path.basename(full_p)} via {os.path.basename(player)}...")
+        subprocess.Popen([player, full_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    mtree.bind("<F2>", rename_or_move_media)
+    mtree.bind("<Double-1>", lambda e: play_pro_media())
+
+    def auto_generate_posters():
+        app_ref.log("[POSTERS] Scanning library for videos missing cover posters...")
+        def worker():
+            os.makedirs(POSTER_DIR, exist_ok=True)
+            vid_exts = (".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts")
+            created = 0
+            for root_dir, _, files in os.walk(MEDIA_DIR):
+                if ".posters" in root_dir:
+                    continue
+                for fn in files:
+                    if not fn.lower().endswith(vid_exts):
+                        continue
+                    full_v = os.path.join(root_dir, fn)
+                    base_n = os.path.splitext(fn).__getitem__(0)
+                    out_jpg = os.path.join(POSTER_DIR, base_n + ".jpg")
+                    if not os.path.exists(out_jpg):
+                        res = subprocess.run(
+                            ["ffmpeg", "-y", "-ss", "00:00:15", "-i", full_v, "-vframes", "1", "-q:v", "3", out_jpg],
+                            capture_output=True
+                        )
+                        if res.returncode != 0 or not os.path.exists(out_jpg):
+                            subprocess.run(
+                                ["ffmpeg", "-y", "-ss", "00:00:01", "-i", full_v, "-vframes", "1", "-q:v", "3", out_jpg],
+                                capture_output=True
+                            )
+                        if os.path.exists(out_jpg):
+                            created += 1
+            app_ref.log(f"[POSTERS OK] Generated {created} new cover poster(s)!")
+            tab_media.after(0, populate_pro_media)
+        threading.Thread(target=worker, daemon=True).start()
+
+    m_grid = ttk.Frame(top_bar, style="Card.TFrame")
+    m_grid.pack(anchor="w")
+    m_btns = [
+        ("↻ Refresh", populate_pro_media), ("▶ Play", play_pro_media),
+        ("✏ Rename / Move", rename_or_move_media), ("ℹ Media Info", inspect_ffprobe_info),
+        ("🔗 Copy Link", copy_direct_stream_url), ("🖼 Set Poster", set_pro_poster), ("🎞 Auto Posters", auto_generate_posters),
+        ("🎞 Auto Posters", lambda: threading.Thread(target=app_ref.generate_thumbnails, daemon=True).start()),
+        ("🌐 Online Posters", lambda: fetch_online_posters(app_ref.log, populate_pro_media)),
+        ("💬 Add .SRT", attach_pro_srt), ("🌐 Fetch Subs", fetch_online_subtitles),
+        ("✨ Auto-Organize", lambda: smart_organize_media(app_ref.log, populate_pro_media)),
+        ("📦 Convert MP4", convert_selected_to_mp4), ("✂ Trim Video", trim_selected_video),
+        ("💾 Link USB Drive", lambda: link_external_folder(app_ref.log, populate_pro_media)),
+        ("🔍 Duplicates", lambda: find_and_clean_duplicates(app_ref.log, populate_pro_media)),
+        ("🧹 Clean Posters", lambda: clean_orphan_posters(app_ref.log, populate_pro_media)),
+        ("🗑 Delete", delete_pro_media),
+    ]
+    for idx, (lbl, cmd) in enumerate(m_btns):
+        ttk.Button(m_grid, text=lbl, command=cmd, width=15).grid(row=idx // 5, column=idx % 5, padx=2, pady=2)
+
+    app_ref.search_var.trace_add("write", lambda *args: populate_pro_media())
+    cat_filter_var.trace_add("write", lambda *args: populate_pro_media())
+    populate_pro_media()
