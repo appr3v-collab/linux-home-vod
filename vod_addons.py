@@ -1938,29 +1938,48 @@ def build_pro_clients_tab(tab_clients, log_fn):
         log_fn("[CLIENTS] Cleared all past device connection history.")
         refresh_devices()
 
-    btn_grid = ttk.Frame(btn_bar, style="Card.TFrame")
-    btn_grid.pack(anchor="w", pady=(6, 0))
-
     all_btns = [
         ("↻ Refresh Now", refresh_devices),
         ("🔍 Inspect Device", inspect_selected_device),
         ("🏷 Rename Device", rename_selected_device),
         ("📶 Ping Device", ping_selected_device),
         ("📋 Copy IP", copy_selected_ip),
+        ("📡 Scan Wi-Fi", scan_wifi_devices),
+        ("🔆 Wake Device", wake_selected_device),
         ("⚡ Kick Stream", kick_selected_stream),
         ("🚫 Block Device", block_selected_ip),
         ("✅ Unblock IP", unblock_ip_prompt),
         ("📊 Export CSV", export_clients_csv),
         ("🧹 Clear History", clear_device_history),
-        ("📡 Scan Wi-Fi", scan_wifi_devices),
-        ("🔆 Wake Device", wake_selected_device),
     ]
 
-    for idx, (label, cmd) in enumerate(all_btns):
-        r_idx = idx // 3
-        c_idx = idx % 3
-        st_d = "Danger.TButton" if "Disconnect" in label else ("Success.TButton" if ("VIP" in label or "Refresh" in label) else "TButton")
-        ttk.Button(btn_grid, text=label, command=cmd, width=16, style=st_d).grid(row=r_idx, column=c_idx, padx=3, pady=2)
+    c_groups = [
+        ("📱 Device Inspection, Naming & Network Discovery", [
+            ("↻ Refresh Now", refresh_devices, "Success.TButton"),
+            ("🔍 Inspect Device", inspect_selected_device, "Accent.TButton"),
+            ("🏷 Rename Device", rename_selected_device, "Accent.TButton"),
+            ("📶 Ping Device", ping_selected_device, "TButton"),
+            ("📋 Copy IP", copy_selected_ip, "TButton"),
+            ("📡 Scan Wi-Fi", scan_wifi_devices, "Accent.TButton"),
+            ("🔆 Wake Device", wake_selected_device, "TButton"),
+        ]),
+        ("🛡 Stream Moderation, Firewall & Logs", [
+            ("⚡ Kick Stream", kick_selected_stream, "Danger.TButton"),
+            ("🚫 Block Device", block_selected_ip, "Danger.TButton"),
+            ("✅ Unblock IP", unblock_ip_prompt, "Success.TButton"),
+            ("📊 Export CSV", export_clients_csv, "TButton"),
+            ("🧹 Clear History", clear_device_history, "TButton"),
+        ]),
+    ]
+
+    for cg_title, cg_items in c_groups:
+        cg_box = ttk.Frame(btn_bar, style="Card.TFrame")
+        cg_box.pack(fill="x", pady=(4, 2))
+        ttk.Label(cg_box, text=cg_title, font=("Sans", 8, "bold"), foreground="#93c5fd").pack(anchor="w", pady=(0, 2))
+        cg_row = ttk.Frame(cg_box, style="Card.TFrame")
+        cg_row.pack(anchor="w")
+        for idx_c, (lbl_c, cmd_c, sty_c) in enumerate(cg_items):
+            ttk.Button(cg_row, text=lbl_c, command=cmd_c, width=15, style=sty_c).grid(row=0, column=idx_c, padx=2, pady=1)
     d_ctx = tk.Menu(ctree, tearoff=0, bg="#1e293b", fg="#f8fafc", activebackground="#2563eb", activeforeground="#ffffff")
     for _lbl, _cmd in all_btns:
         d_ctx.add_command(label=_lbl, command=_cmd)
@@ -2572,10 +2591,23 @@ def build_pro_media_tab(tab_media, app_ref):
     meta_var = tk.StringVar(value="No file selected")
     ttk.Label(preview_card, textvariable=meta_var, wraplength=185, justify="left", font=("Monospace", 8), foreground="#cbd5e1").pack(anchor="w")
 
+    def shape_ar(text):
+        if not any("\u0600" <= ch <= "\u06FF" for ch in text):
+            return text
+        try:
+            import arabic_reshaper
+            from bidi.algorithm import get_display
+            return get_display(arabic_reshaper.reshape(text))
+        except Exception:
+            return text
+
     def get_selected_rel_path():
         sel = mtree.selection()
         if not sel:
             return None
+        iid_val = sel.__getitem__(0)
+        if iid_val and os.path.exists(os.path.join(MEDIA_DIR, iid_val)):
+            return iid_val
         vals = mtree.item(sel).__getitem__("values")
         cat = str(vals.__getitem__(0))
         rel = str(vals.__getitem__(1))
@@ -2610,7 +2642,7 @@ def build_pro_media_tab(tab_media, app_ref):
             b = os.path.getsize(full_p)
             sz_str = f"{b / (1024**3):.2f} GB" if b >= 1024**3 else f"{b / (1024**2):.1f} MB"
         srt_ok = "Yes (.srt)" if os.path.exists(os.path.splitext(full_p).__getitem__(0) + ".srt") else "None"
-        meta_var.set(f"File: {os.path.basename(full_p)}\nSize: {sz_str}\nSubtitles: {srt_ok}")
+        meta_var.set(f"File: {shape_ar(os.path.basename(full_p))}\nSize: {sz_str}\nSubtitles: {srt_ok}")
 
     mtree.bind("<<TreeviewSelect>>", on_select_media)
 
@@ -2658,7 +2690,7 @@ def build_pro_media_tab(tab_media, app_ref):
                 has_srt = os.path.exists(os.path.splitext(full_f).__getitem__(0) + ".srt")
                 ext_txt = os.path.splitext(fn).__getitem__(1).lstrip(".").upper() or "-"
                 r_tag = "even" if len(mtree.get_children()) % 2 else "odd"
-                mtree.insert("", tk.END, values=(cat, disp_name, ext_txt, sz_txt, "✔" if has_poster else "—", "💬" if has_srt else "—"), tags=(r_tag,))
+                mtree.insert("", tk.END, iid=rel_from_media, values=(cat, shape_ar(disp_name), ext_txt, sz_txt, "✔" if has_poster else "—", "💬" if has_srt else "—"), tags=(r_tag,))
 
         if m_sort_state["col"]:
             sort_media_by(m_sort_state["col"], toggle=False)
@@ -3070,14 +3102,18 @@ def attach_studio_chrome(app_ref):
     root = app_ref.root
     nb = app_ref.notebook
 
-    # 1. Persistent Top Status Header Bar above Notebook
-    hdr = tk.Frame(root, bg="#020617", pady=6, padx=12)
+    # 1. Persistent Top Status Header Bar (2 Clean Rows) above Notebook
+    hdr = tk.Frame(root, bg="#020617", pady=5, padx=12)
     hdr.pack(side="top", fill="x", before=nb)
+    hdr_row1 = tk.Frame(hdr, bg="#020617")
+    hdr_row1.pack(fill="x", pady=(0, 4))
+    hdr_row2 = tk.Frame(hdr, bg="#020617")
+    hdr_row2.pack(fill="x")
 
-    tk.Label(hdr, text="🍿 HOME VOD STUDIO", bg="#020617", fg="#38bdf8", font=("Sans", 10, "bold")).pack(side="left", padx=(0, 14))
+    tk.Label(hdr_row1, text="🍿 HOME VOD STUDIO", bg="#020617", fg="#38bdf8", font=("Sans", 10, "bold")).pack(side="left", padx=(0, 14))
 
     pill_var = tk.StringVar(value="Checking services...")
-    tk.Label(hdr, textvariable=pill_var, bg="#020617", fg="#e2e8f0", font=("Monospace", 8, "bold")).pack(side="left")
+    tk.Label(hdr_row1, textvariable=pill_var, bg="#020617", fg="#e2e8f0", font=("Monospace", 8, "bold")).pack(side="left")
 
     # 2. Collapsible Activity Log Drawer (Ctrl+L)
     log_visible = [True]
@@ -3099,11 +3135,181 @@ def attach_studio_chrome(app_ref):
         if hasattr(app_ref, "log_box"):
             app_ref.log_box.delete("1.0", tk.END)
 
-    btn_clear = tk.Button(hdr, text="🧹 Clear", command=clear_log_drawer, bg="#1e293b", fg="#cbd5e1", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
+    btn_clear = tk.Button(hdr_row1, text="🧹 Clear", command=clear_log_drawer, bg="#1e293b", fg="#cbd5e1", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
     btn_clear.pack(side="right", padx=(4, 0))
 
-    btn_log = tk.Button(hdr, text="🔽 Hide Log (Ctrl+L)", command=toggle_log_drawer, bg="#1e293b", fg="#38bdf8", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
+    btn_log = tk.Button(hdr_row1, text="🔽 Hide Log (Ctrl+L)", command=toggle_log_drawer, bg="#1e293b", fg="#38bdf8", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
     btn_log.pack(side="right")
+
+    saved_w = str(app_ref.cfg.get("btn_width", 16))
+    btn_w_var = tk.StringVar(value=saved_w)
+
+    def apply_all_button_widths(event=None):
+        try:
+            w_val = int(btn_w_var.get())
+        except Exception:
+            w_val = 16
+        app_ref.cfg["btn_width"] = w_val
+        try:
+            cfg_p = os.path.join(HOME, ".vod_manager.json")
+            with open(cfg_p, "w", encoding="utf-8") as cf:
+                _json.dump(app_ref.cfg, cf, indent=2)
+        except Exception:
+            pass
+
+        def walk_and_resize(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, ttk.Button):
+                    try:
+                        if child.cget("width") not in ("", 0):
+                            child.configure(width=w_val)
+                    except Exception:
+                        pass
+                walk_and_resize(child)
+
+        walk_and_resize(nb)
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"Button width set to {w_val}")
+
+    tk.Label(hdr_row2, text="↔ Btn Width:", bg="#020617", fg="#94a3b8", font=("Sans", 8, "bold")).pack(side="left", padx=(0, 4))
+    w_combo = ttk.Combobox(hdr_row2, textvariable=btn_w_var, values=["12", "14", "15", "16", "18", "20", "22", "24"], width=4, state="readonly")
+    w_combo.pack(side="left")
+    w_combo.bind("<<ComboboxSelected>>", apply_all_button_widths)
+
+    THEMES = {
+        "Midnight Slate": {"bg": "#0f172a", "card": "#1e293b", "hdr": "#020617", "fg": "#f8fafc", "accent": "#38bdf8", "btn": "#334155", "odd": "#0f172a", "even": "#162032"},
+        "Obsidian OLED":  {"bg": "#000000", "card": "#111827", "hdr": "#000000", "fg": "#f9fafb", "accent": "#34d399", "btn": "#1f2937", "odd": "#030712", "even": "#111827"},
+        "Nordic Frost":   {"bg": "#1b222c", "card": "#283342", "hdr": "#131820", "fg": "#f1f5f9", "accent": "#7dd3fc", "btn": "#3b495e", "odd": "#1b222c", "even": "#232c3a"},
+        "Royal Crimson":  {"bg": "#140d14", "card": "#241724", "hdr": "#0c070c", "fg": "#fdf2f8", "accent": "#fb7185", "btn": "#3b233b", "odd": "#140d14", "even": "#1e121e"},
+    }
+
+    saved_theme = app_ref.cfg.get("theme", "Midnight Slate")
+    if saved_theme not in THEMES:
+        saved_theme = "Midnight Slate"
+    theme_var = tk.StringVar(value=saved_theme)
+
+    def apply_studio_theme(event=None):
+        t_name = theme_var.get()
+        t = THEMES.get(t_name, THEMES["Midnight Slate"])
+        app_ref.cfg["theme"] = t_name
+        try:
+            with open(os.path.join(HOME, ".vod_manager.json"), "w", encoding="utf-8") as cf:
+                _json.dump(app_ref.cfg, cf, indent=2)
+        except Exception:
+            pass
+
+        st = ttk.Style()
+        root.configure(bg=t["bg"])
+        hdr.configure(bg=t["hdr"])
+        for r_h in (hdr, hdr_row1, hdr_row2):
+            r_h.configure(bg=t["hdr"])
+            for w_h in r_h.winfo_children():
+                if isinstance(w_h, tk.Label):
+                    w_h.configure(bg=t["hdr"], fg=t["accent"] if "STUDIO" in w_h.cget("text") else t["fg"])
+
+        st.configure("TFrame", background=t["bg"])
+        st.configure("Card.TFrame", background=t["card"])
+        st.configure("TLabel", background=t["card"], foreground=t["fg"])
+        st.configure("Title.TLabel", background=t["card"], foreground=t["accent"])
+        st.configure("TButton", background=t["btn"], foreground=t["fg"])
+        st.configure("TNotebook", background=t["bg"])
+        st.configure("TNotebook.Tab", background=t["card"], foreground="#94a3b8")
+        st.map("TNotebook.Tab", background=[("selected", t["bg"])], foreground=[("selected", t["accent"])])
+        st.configure("Treeview", background=t["odd"], fieldbackground=t["odd"], foreground=t["fg"])
+        st.configure("Treeview.Heading", background=t["card"], foreground=t["accent"])
+
+        def recolor_widgets(parent):
+            for ch in parent.winfo_children():
+                if isinstance(ch, tk.Canvas):
+                    ch.configure(bg=t["bg"])
+                elif isinstance(ch, tk.Label):
+                    ch.configure(bg=t["card"], fg=t["fg"])
+                elif isinstance(ch, tk.Checkbutton):
+                    ch.configure(bg=t["card"], selectcolor=t["bg"], activebackground=t["card"])
+                elif isinstance(ch, ttk.Treeview):
+                    try:
+                        ch.tag_configure("odd", background=t["odd"])
+                        ch.tag_configure("even", background=t["even"])
+                    except Exception:
+                        pass
+                recolor_widgets(ch)
+
+        recolor_widgets(nb)
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"Theme: {t_name}")
+
+    tk.Label(hdr_row2, text="🎨 Theme:", bg="#020617", fg="#94a3b8", font=("Sans", 8, "bold")).pack(side="left", padx=(0, 4))
+    t_combo = ttk.Combobox(hdr_row2, textvariable=theme_var, values=list(THEMES.keys()), width=14, state="readonly")
+    t_combo.pack(side="left", padx=(0, 14))
+    t_combo.bind("<<ComboboxSelected>>", apply_studio_theme)
+
+    FONTS = {
+        "Sans (Clean)": "Sans",
+        "DejaVu Sans": "DejaVu Sans",
+        "Monospace": "Monospace",
+        "Serif": "DejaVu Serif",
+    }
+
+    saved_font = app_ref.cfg.get("font_family", "Sans (Clean)")
+    if saved_font not in FONTS:
+        saved_font = "Sans (Clean)"
+    saved_fsize = str(app_ref.cfg.get("font_size", 9))
+
+    font_var = tk.StringVar(value=saved_font)
+    fsize_var = tk.StringVar(value=saved_fsize)
+
+    def apply_studio_font(event=None):
+        f_label = font_var.get()
+        fam = FONTS.get(f_label, "Sans")
+        try:
+            sz = int(fsize_var.get())
+        except Exception:
+            sz = 9
+        app_ref.cfg["font_family"] = f_label
+        app_ref.cfg["font_size"] = sz
+        try:
+            with open(os.path.join(HOME, ".vod_manager.json"), "w", encoding="utf-8") as cf:
+                _json.dump(app_ref.cfg, cf, indent=2)
+        except Exception:
+            pass
+
+        st = ttk.Style()
+        st.configure("TLabel", font=(fam, sz))
+        st.configure("Title.TLabel", font=(fam, sz + 1, "bold"))
+        st.configure("TButton", font=(fam, max(sz - 1, 7), "bold"))
+        st.configure("Success.TButton", font=(fam, max(sz - 1, 7), "bold"))
+        st.configure("Danger.TButton", font=(fam, max(sz - 1, 7), "bold"))
+        st.configure("Accent.TButton", font=(fam, max(sz - 1, 7), "bold"))
+        st.configure("TNotebook.Tab", font=(fam, sz, "bold"))
+        st.configure("Treeview", font=(fam, sz), rowheight=max(24, sz * 3 + 2))
+        st.configure("Treeview.Heading", font=(fam, sz, "bold"))
+
+        def re_font_widgets(parent):
+            for ch in parent.winfo_children():
+                if isinstance(ch, (tk.Label, tk.Checkbutton, tk.Entry, tk.Listbox)):
+                    try:
+                        ch.configure(font=(fam, sz))
+                    except Exception:
+                        pass
+                re_font_widgets(ch)
+
+        re_font_widgets(nb)
+        if hasattr(app_ref, "log_box"):
+            app_ref.log_box.configure(font=(fam, sz))
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"Font: {f_label} ({sz}pt)")
+
+    tk.Label(hdr_row2, text="🔤 Font:", bg="#020617", fg="#94a3b8", font=("Sans", 8, "bold")).pack(side="left", padx=(0, 4))
+    f_combo = ttk.Combobox(hdr_row2, textvariable=font_var, values=list(FONTS.keys()), width=13, state="readonly")
+    f_combo.pack(side="left", padx=(0, 4))
+    f_combo.bind("<<ComboboxSelected>>", apply_studio_font)
+    sz_combo = ttk.Combobox(hdr_row2, textvariable=fsize_var, values=["8", "9", "10", "11", "12"], width=3, state="readonly")
+    sz_combo.pack(side="left", padx=(0, 14))
+    sz_combo.bind("<<ComboboxSelected>>", apply_studio_font)
+
+    root.after(350, apply_studio_font)
+    root.after(300, apply_studio_theme)
+    root.after(250, apply_all_button_widths)
 
     root.bind("<Control-l>", toggle_log_drawer)
 
