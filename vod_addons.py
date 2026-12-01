@@ -444,13 +444,31 @@ def start_enhanced_web_player(ip, log_fn):
             play_rel = qs.get("play", [""])[0]
 
             video_box = ""
+            next_ep_url = ""
             if play_rel:
+                full_play_f = os.path.join(MEDIA_DIR, play_rel)
+                parent_d = os.path.dirname(full_play_f)
+                if os.path.isdir(parent_d) and os.path.abspath(parent_d) != os.path.abspath(MEDIA_DIR):
+                    siblings = sorted([
+                        f for f in os.listdir(parent_d)
+                        if f.lower().endswith((".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts"))
+                    ])
+                    cur_bn = os.path.basename(full_play_f)
+                    if cur_bn in siblings:
+                        idx_ep = siblings.index(cur_bn)
+                        if idx_ep + 1 < len(siblings):
+                            nxt_rel = os.path.relpath(os.path.join(parent_d, siblings.__getitem__(idx_ep + 1)), MEDIA_DIR)
+                            next_ep_url = f"/?play={urllib.parse.quote(nxt_rel)}"
                 req_host = self.headers.get("Host", ip).split(":", 1)[0][0]
                 v_url = f"http://{req_host}/media/{urllib.parse.quote(play_rel)}"
                 video_box = f'''
                 <div style="background:#020617;padding:14px;border-radius:10px;margin-bottom:18px;">
                   <h3 style="margin:0 0 10px 0;color:#4ade80;">Now Playing: {play_rel}</h3>
-                  <video id="vp" src="{v_url}" controls autoplay playsinline style="width:100%;max-height:65vh;border-radius:8px;background:#000;"></video>
+                  <video id="vp" src="{v_url}" crossorigin="anonymous" controls autoplay playsinline style="width:100%;max-height:65vh;border-radius:8px;background:#000;"><track kind="subtitles" srclang="en" label="Subtitles (EN/AR)" src="/sub.vtt?f={urllib.parse.quote(play_rel)}" default></video><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                {f'<a href="{next_ep_url}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;">⏭ Next Episode</a>' if next_ep_url else ''}
+                <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;">📱 Open in VLC</a>
+                <a href="{v_url}" download style="background:#334155;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;">⬇ Download File</a>
+                </div>
                   <div style="margin-top:8px;">
                     <button onclick="document.getElementById('vp').playbackRate=1.0">1.0x</button>
                     <button onclick="document.getElementById('vp').playbackRate=1.25">1.25x</button>
@@ -472,7 +490,7 @@ def start_enhanced_web_player(ip, log_fn):
             <title>Home VOD Cinema Player</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px;max-width:920px;margin:auto}}
             h2{{color:#38bdf8}}ul{{list-style:none;padding:0}}li{{margin:8px 0;background:#1e293b;padding:12px;border-radius:8px}}
             a{{color:#93c5fd;text-decoration:none;font-weight:bold;display:block}}button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:5px;margin-right:6px;cursor:pointer}}</style>
-            </head><body><h2>Home VOD Cinema & Mobile Player</h2>{video_box}<ul>{items_html or '<li>No videos found in ~/media</li>'}</ul></body></html>"""
+            </head><body><h2>Home VOD Cinema & Mobile Player</h2><div id="cw-wrap" style="display:none;padding:12px 16px 0;"><h3 style="margin:0 0 8px;color:#38bdf8;font-size:15px;">▶ Continue Watching</h3><div id="cw-row" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div></div>{video_box}<ul>{items_html or '<li>No videos found in ~/media</li>'}</ul></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -540,11 +558,11 @@ def start_cinema_grid_player(ip, log_fn):
             .top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}}
             input{{padding:10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;width:260px}}
             .grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}}
-            .card{{background:#1e293b;padding:10px;border-radius:10px;text-decoration:none;transition:0.2s;border:1px solid transparent}}
-            .card:hover{{border-color:#38bdf8;transform:translateY(-2px)}}
+            .card{{position:relative;overflow:hidden;background:#1e293b;padding:0;border-radius:12px;text-decoration:none;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease;border:1px solid #334155;box-shadow:0 4px 12px rgba(0,0,0,.35)}} .card img{{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}} .card .meta{{padding:8px 10px}} .pbar{{height:3px;background:#ef4444;width:0%;transition:width .3s}}
+            .card:hover{{border-color:#38bdf8;transform:translateY(-4px) scale(1.02);box-shadow:0 10px 24px rgba(56,189,248,.22)}}
             button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;margin-right:6px;cursor:pointer;font-weight:bold}}</style>
             </head><body><div class="top"><h2 style="margin:0;color:#38bdf8;">🍿 Home VOD Cinema Grid</h2>
-            <input type="text" placeholder="Search movies & series..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"></div>
+            <input type="text" placeholder="Search movies & series..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><a href="/logout" style="color:#94a3b8;text-decoration:none;font-size:12px;padding:6px 10px;border:1px solid #334155;border-radius:6px;">Logout</a></div>
             {video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -582,7 +600,75 @@ def start_pro_cinema_player(ip, log_fn):
     class ProCinemaHandler(_http.BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
+
+        def check_web_auth(self):
+            u_ok, p_ok = "abbas", "123"
+            xt_f = os.path.join(HOME, "xtream_server.py")
+            if os.path.exists(xt_f):
+                try:
+                    xt_txt = open(xt_f, "r", encoding="utf-8").read()
+                    mu = re.search(r'^USERNAME\s*=\s*["\']([^"\']+)["\']', xt_txt, re.M)
+                    mp = re.search(r'^PASSWORD\s*=\s*["\']([^"\']+)["\']', xt_txt, re.M)
+                    if mu: u_ok = mu.group(1)
+                    if mp: p_ok = mp.group(1)
+                except Exception:
+                    pass
+            import hashlib
+            tok = hashlib.sha256(f"{u_ok}:{p_ok}:vod8093".encode()).hexdigest()[:24]
+            if f"vod_auth={tok}" in self.headers.get("Cookie", ""):
+                return True
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            if qs.get("u", [""]).__getitem__(0) == u_ok and qs.get("p", [""]).__getitem__(0) == p_ok:
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"vod_auth={tok}; Path=/; Max-Age=2592000")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "REDIRECT"
+            err = '<p style="color:#f87171;font-size:13px;">Invalid username or password</p>' if "u" in qs else ""
+            login_html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home VOD Login</title>
+            <style>body{{background:#0f172a;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
+            .box{{background:#1e293b;padding:28px;border-radius:12px;width:300px;box-shadow:0 10px 25px rgba(0,0,0,.5)}}
+            input{{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
+            button{{width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;margin-top:8px}}</style></head>
+            <body><form class="box" method="GET" action="/"><h2 style="margin:0 0 12px;color:#38bdf8;">🍿 Home VOD Login</h2>{err}
+            <input name="u" placeholder="Username" required><input name="p" type="password" placeholder="Password" required>
+            <button type="submit">Sign In</button></form></body></html>"""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(login_html.encode("utf-8"))
+            return False
+
         def do_GET(self):
+            if self.check_web_auth() is not True:
+                return
+            parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/logout":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "vod_auth=deleted; Path=/; Max-Age=0")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+            if parsed_u.path == "/sub.vtt":
+                qs_v = urllib.parse.parse_qs(parsed_u.query)
+                rel_v = qs_v.get("f", [""]).__getitem__(0)
+                srt_p = os.path.splitext(os.path.join(MEDIA_DIR, rel_v)).__getitem__(0) + ".srt"
+                vtt_body = "WEBVTT\n\n"
+                if os.path.exists(srt_p):
+                    try:
+                        raw_s = open(srt_p, "rb").read()
+                        try:
+                            txt_s = raw_s.decode("utf-8-sig")
+                        except UnicodeDecodeError:
+                            txt_s = raw_s.decode("cp1256", errors="replace")
+                        vtt_body += re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", txt_s)
+                    except Exception:
+                        pass
+                self.send_response(200)
+                self.send_header("Content-Type", "text/vtt; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(vtt_body.encode("utf-8"))
+                return
             parsed = urllib.parse.urlparse(self.path)
             qs = urllib.parse.parse_qs(parsed.query)
             play_list = qs.get("play", [])
@@ -640,10 +726,61 @@ def start_pro_cinema_player(ip, log_fn):
             .card:hover{{border-color:#38bdf8;transform:translateY(-2px)}}
             button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:bold}}
             .catbtn{{background:#1e293b;border:1px solid #334155}}.catbtn:hover{{background:#2563eb}}</style>
-            </head><body><div class="top"><h2 style="margin:0;color:#38bdf8;">🍿 Home VOD Cinema Pro</h2>
+            </head><body><div class="top" style="position:sticky;top:0;z-index:50;background:rgba(15,23,42,.85);backdrop-filter:blur(10px);border-bottom:1px solid #1e293b;"><h2 style="margin:0;color:#38bdf8;font-size:18px;">🍿 Home VOD Cinema Pro</h2>
             <input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"></div>
-            <div class="cats">{cat_btns}</div>{video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div>
-            <script>function filterCat(cat){{document.querySelectorAll('.card').forEach(c=>c.style.display=(cat==='All'||c.dataset.cat===cat)?'block':'none')}}</script></body></html>"""
+            <div class="cats">{cat_btns}</div><div id="cw-wrap" style="display:none;padding:12px 16px 0;"><h3 style="margin:0 0 8px;color:#38bdf8;font-size:15px;">▶ Continue Watching</h3><div id="cw-row" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div></div>{video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div>
+            <script>
+const vp = document.querySelector("video");
+if (vp) {{
+    const k = "vod_pos_" + location.search;
+    vp.addEventListener("loadedmetadata", () => {{
+        const saved = parseFloat(localStorage.getItem(k) || "0");
+        if (saved > 5 && saved < (vp.duration - 15)) {{
+            vp.currentTime = saved;
+        }}
+    }});
+    setInterval(() => {{
+        if (!vp.paused && vp.currentTime > 5) {{
+            localStorage.setItem(k, String(vp.currentTime));
+        }}
+    }}, 3000);
+    vp.addEventListener("ended", () => {{
+        localStorage.removeItem(k);
+        const nxt = document.querySelector('a[href^="/?play="]');
+        if (nxt) {{ location.href = nxt.getAttribute("href"); }}
+    }});
+}}
+
+if (vp) {{
+    vp.addEventListener("timeupdate", () => {{
+        if (vp.duration > 5 && vp.currentTime > 3) {{
+            localStorage.setItem("vod_pct_" + location.search, String(Math.max(5, Math.min(100, Math.round((vp.currentTime / vp.duration) * 100)))));
+        }}
+    }});
+}}
+const cwWrap = document.getElementById("cw-wrap");
+const cwRow = document.getElementById("cw-row");
+if (cwWrap && cwRow) {{
+    document.querySelectorAll(".card").forEach(c => {{
+        const href = c.getAttribute("href") || "";
+        const qPart = href.includes("?") ? "?" + href.split("?")[1] : "";
+        const pct = parseInt(localStorage.getItem("vod_pct_" + qPart) || "0", 10);
+        if (pct > 2 && pct < 96) {{
+            const bar = document.createElement("div");
+            bar.className = "pbar";
+            bar.style.width = pct + "%";
+            c.appendChild(bar);
+            const clone = c.cloneNode(true);
+            clone.style.minWidth = "145px";
+            clone.style.maxWidth = "145px";
+            cwRow.appendChild(clone);
+            cwWrap.style.display = "block";
+        }}
+    }});
+}}
+
+function filterCat(cat){{document.querySelectorAll('.catbtn').forEach(b=>b.style.background=(b.textContent.trim()===cat)?'#2563eb':'#1e293b');document.querySelectorAll('.card').forEach(c=>c.style.display=(cat==='All'||c.dataset.cat===cat)?'block':'none')}}
+</script></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -1115,13 +1252,24 @@ def build_pro_downloader_tab(tab_dl, log_fn, refresh_fn, thumb_fn):
             tab_dl.after(0, lambda: log_fn(f"[DOWNLOADER] yt-dlp updated ({ver})"))
         threading.Thread(target=worker, daemon=True).start()
 
+    def paste_and_queue():
+        try:
+            clip = tab_dl.winfo_toplevel().clipboard_get().strip()
+        except Exception:
+            clip = ""
+        if not clip.startswith("http"):
+            messagebox.showinfo("Clipboard Empty", "Copy a YouTube or video URL first, then click Paste & Queue.")
+            return
+        url_var.set(clip)
+        add_to_queue()
+
     act_row = ttk.Frame(dl_card, style="Card.TFrame")
     act_row.grid(row=8, column=0, columnspan=4, sticky="w")
-    ttk.Button(act_row, text="⬇ Download Now", command=start_dl, width=15).pack(side="left", padx=(0, 4))
-    ttk.Button(act_row, text="➕ Add to Queue", command=add_to_queue, width=15).pack(side="left", padx=(0, 4))
-    ttk.Button(act_row, text="🗑 Remove Queued", command=remove_selected_queue, width=15).pack(side="left", padx=(0, 4))
-    ttk.Button(act_row, text="⏹ Cancel Current", command=cancel_dl, width=15).pack(side="left", padx=(0, 4))
-    ttk.Button(act_row, text="🔍 Check yt-dlp", command=check_ytdlp, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="📋 Paste & Queue", command=paste_and_queue, width=15, style="Accent.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="⬇ Download Now", command=start_dl, width=15, style="Success.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="➕ Add to Queue", command=add_to_queue, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="🗑 Remove", command=remove_selected_queue, width=11).pack(side="left", padx=(0, 4))
+    ttk.Button(act_row, text="⏹ Cancel", command=cancel_dl, width=11, style="Danger.TButton").pack(side="left", padx=(0, 4))
     ttk.Button(act_row, text="⬆ Update yt-dlp", command=update_ytdlp, width=14).pack(side="left")
 
     dl_card.columnconfigure(1, weight=1)
@@ -1313,6 +1461,8 @@ def build_pro_clients_tab(tab_clients, log_fn):
     ctree.column("timestamp", width=155)
     ctree.column("media_req", width=440)
     ctree.tag_configure("live_row", background="#064e3b", foreground="#ecfdf5")
+    ctree.tag_configure("odd", background="#0f172a")
+    ctree.tag_configure("even", background="#162032")
     ctree.tag_configure("even_row", background="#0b1120", foreground="#e2e8f0")
     ctree.tag_configure("odd_row", background="#0f172a", foreground="#cbd5e1")
     ctree.pack(fill="both", expand=True)
@@ -1809,7 +1959,20 @@ def build_pro_clients_tab(tab_clients, log_fn):
     for idx, (label, cmd) in enumerate(all_btns):
         r_idx = idx // 3
         c_idx = idx % 3
-        ttk.Button(btn_grid, text=label, command=cmd, width=16).grid(row=r_idx, column=c_idx, padx=3, pady=2)
+        st_d = "Danger.TButton" if "Disconnect" in label else ("Success.TButton" if ("VIP" in label or "Refresh" in label) else "TButton")
+        ttk.Button(btn_grid, text=label, command=cmd, width=16, style=st_d).grid(row=r_idx, column=c_idx, padx=3, pady=2)
+    d_ctx = tk.Menu(ctree, tearoff=0, bg="#1e293b", fg="#f8fafc", activebackground="#2563eb", activeforeground="#ffffff")
+    for _lbl, _cmd in all_btns:
+        d_ctx.add_command(label=_lbl, command=_cmd)
+
+    def show_d_ctx(event):
+        r_id = ctree.identify_row(event.y)
+        if r_id:
+            if r_id not in ctree.selection():
+                ctree.selection_set(r_id)
+            d_ctx.tk_popup(event.x_root, event.y_root)
+
+    ctree.bind("<Button-3>", show_d_ctx)
 
     def loop():
         if auto_var.get():
@@ -2240,11 +2403,16 @@ def build_tailscale_card(parent_tab, app_ref):
         subprocess.Popen(["x-terminal-emulator", "-e", "bash", "-c", cmd])
         parent_tab.after(6000, refresh_ts)
 
+    def open_local_web():
+        import webbrowser
+        webbrowser.open("http://127.0.0.1:8093")
+
     btn_r = ttk.Frame(ts_card, style="Card.TFrame")
     btn_r.pack(anchor="w")
-    ttk.Button(btn_r, text="↻ Refresh TS", command=refresh_ts, width=13).pack(side="left", padx=(0, 4))
-    ttk.Button(btn_r, text="📋 Copy Invite", command=copy_ts_xtream, width=14).pack(side="left", padx=(0, 4))
-    ttk.Button(btn_r, text="📱 Remote QR", command=show_ts_qr, width=14).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="↻ Refresh TS", command=refresh_ts, width=12).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="📋 Copy Invite", command=copy_ts_xtream, width=14, style="Accent.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="📱 Remote QR", command=show_ts_qr, width=13).pack(side="left", padx=(0, 4))
+    ttk.Button(btn_r, text="🍿 Open Web UI", command=open_local_web, width=14, style="Success.TButton").pack(side="left", padx=(0, 4))
     ttk.Button(btn_r, text="🔗 Connect / Login", command=connect_tailscale, width=16).pack(side="left")
 
     refresh_ts()
@@ -2489,7 +2657,8 @@ def build_pro_media_tab(tab_media, app_ref):
                 sz_txt = f"{sz / (1024**3):.1f} GB" if sz >= 1024**3 else f"{sz / (1024**2):.0f} MB"
                 has_srt = os.path.exists(os.path.splitext(full_f).__getitem__(0) + ".srt")
                 ext_txt = os.path.splitext(fn).__getitem__(1).lstrip(".").upper() or "-"
-                mtree.insert("", tk.END, values=(cat, disp_name, ext_txt, sz_txt, "✔" if has_poster else "—", "💬" if has_srt else "—"))
+                r_tag = "even" if len(mtree.get_children()) % 2 else "odd"
+                mtree.insert("", tk.END, values=(cat, disp_name, ext_txt, sz_txt, "✔" if has_poster else "—", "💬" if has_srt else "—"), tags=(r_tag,))
 
         if m_sort_state["col"]:
             sort_media_by(m_sort_state["col"], toggle=False)
@@ -2804,6 +2973,26 @@ def build_pro_media_tab(tab_media, app_ref):
         app_ref.log(f"[PLAYER] Playing {os.path.basename(full_p)} via {os.path.basename(player)}...")
         subprocess.Popen([player, full_p], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    mtree.tag_configure("odd", background="#0f172a")
+    mtree.tag_configure("even", background="#162032")
+
+    m_ctx = tk.Menu(mtree, tearoff=0, bg="#1e293b", fg="#f8fafc", activebackground="#2563eb", activeforeground="#ffffff")
+    m_ctx.add_command(label="▶ Play Now", command=play_pro_media)
+    m_ctx.add_command(label="✏ Rename / Move (F2)", command=rename_or_move_media)
+    m_ctx.add_command(label="🖼 Set Cover Poster", command=set_pro_poster)
+    m_ctx.add_command(label="💬 Attach .SRT Subtitle", command=attach_pro_srt)
+    m_ctx.add_command(label="🔗 Copy Stream URL", command=copy_direct_stream_url)
+    m_ctx.add_separator()
+    m_ctx.add_command(label="🗑 Delete Selected", command=delete_pro_media)
+
+    def show_m_ctx(event):
+        row_id = mtree.identify_row(event.y)
+        if row_id:
+            if row_id not in mtree.selection():
+                mtree.selection_set(row_id)
+            m_ctx.tk_popup(event.x_root, event.y_root)
+
+    mtree.bind("<Button-3>", show_m_ctx)
     mtree.bind("<F2>", rename_or_move_media)
     mtree.bind("<Double-1>", lambda e: play_pro_media())
 
@@ -2838,25 +3027,103 @@ def build_pro_media_tab(tab_media, app_ref):
             tab_media.after(0, populate_pro_media)
         threading.Thread(target=worker, daemon=True).start()
 
-    m_grid = ttk.Frame(top_bar, style="Card.TFrame")
-    m_grid.pack(anchor="w")
-    m_btns = [
-        ("↻ Refresh", populate_pro_media), ("▶ Play", play_pro_media),
-        ("✏ Rename / Move", rename_or_move_media), ("ℹ Media Info", inspect_ffprobe_info),
-        ("🔗 Copy Link", copy_direct_stream_url), ("🖼 Set Poster", set_pro_poster), ("🎞 Auto Posters", auto_generate_posters),
-        ("🎞 Auto Posters", lambda: threading.Thread(target=app_ref.generate_thumbnails, daemon=True).start()),
-        ("🌐 Online Posters", lambda: fetch_online_posters(app_ref.log, populate_pro_media)),
-        ("💬 Add .SRT", attach_pro_srt), ("🌐 Fetch Subs", fetch_online_subtitles),
-        ("✨ Auto-Organize", lambda: smart_organize_media(app_ref.log, populate_pro_media)),
-        ("📦 Convert MP4", convert_selected_to_mp4), ("✂ Trim Video", trim_selected_video),
-        ("💾 Link USB Drive", lambda: link_external_folder(app_ref.log, populate_pro_media)),
-        ("🔍 Duplicates", lambda: find_and_clean_duplicates(app_ref.log, populate_pro_media)),
-        ("🧹 Clean Posters", lambda: clean_orphan_posters(app_ref.log, populate_pro_media)),
-        ("🗑 Delete", delete_pro_media),
+    m_groups = [
+        ("▶ Playback, File & Sharing", [
+            ("▶ Play", play_pro_media, "Success.TButton"),
+            ("✏ Rename / Move", rename_or_move_media, "TButton"),
+            ("ℹ Media Info", inspect_ffprobe_info, "TButton"),
+            ("🔗 Copy Link", copy_direct_stream_url, "Accent.TButton"),
+            ("↻ Refresh", populate_pro_media, "TButton"),
+            ("🗑 Delete", delete_pro_media, "Danger.TButton"),
+        ]),
+        ("🖼 Posters & Subtitles", [
+            ("🖼 Set Poster", set_pro_poster, "TButton"),
+            ("🎞 Auto Posters", auto_generate_posters, "Accent.TButton"),
+            ("🌐 Online Posters", lambda: fetch_online_posters(app_ref.log, populate_pro_media), "Accent.TButton"),
+            ("💬 Add .SRT", attach_pro_srt, "TButton"),
+            ("🌐 Fetch Subs", fetch_online_subtitles, "Accent.TButton"),
+            ("🧹 Clean Posters", lambda: clean_orphan_posters(app_ref.log, populate_pro_media), "TButton"),
+        ]),
+        ("⚙ Video & Library Maintenance", [
+            ("📦 Convert MP4", convert_selected_to_mp4, "Accent.TButton"),
+            ("✂ Trim Video", trim_selected_video, "TButton"),
+            ("✨ Auto-Organize", lambda: smart_organize_media(app_ref.log, populate_pro_media), "Success.TButton"),
+            ("💾 Link USB Drive", lambda: link_external_folder(app_ref.log, populate_pro_media), "TButton"),
+            ("🔍 Duplicates", lambda: find_and_clean_duplicates(app_ref.log, populate_pro_media), "TButton"),
+        ]),
     ]
-    for idx, (lbl, cmd) in enumerate(m_btns):
-        ttk.Button(m_grid, text=lbl, command=cmd, width=15).grid(row=idx // 5, column=idx % 5, padx=2, pady=2)
+
+    for g_title, g_items in m_groups:
+        g_frame = ttk.Frame(top_bar, style="Card.TFrame")
+        g_frame.pack(fill="x", pady=(3, 2))
+        ttk.Label(g_frame, text=g_title, font=("Sans", 8, "bold"), foreground="#93c5fd").pack(anchor="w", pady=(0, 2))
+        b_row = ttk.Frame(g_frame, style="Card.TFrame")
+        b_row.pack(anchor="w")
+        for idx_m, (lbl, cmd, st_btn) in enumerate(g_items):
+            ttk.Button(b_row, text=lbl, command=cmd, width=15, style=st_btn).grid(row=0, column=idx_m, padx=2, pady=1)
 
     app_ref.search_var.trace_add("write", lambda *args: populate_pro_media())
     cat_filter_var.trace_add("write", lambda *args: populate_pro_media())
     populate_pro_media()
+
+def attach_studio_chrome(app_ref):
+    root = app_ref.root
+    nb = app_ref.notebook
+
+    # 1. Persistent Top Status Header Bar above Notebook
+    hdr = tk.Frame(root, bg="#020617", pady=6, padx=12)
+    hdr.pack(side="top", fill="x", before=nb)
+
+    tk.Label(hdr, text="🍿 HOME VOD STUDIO", bg="#020617", fg="#38bdf8", font=("Sans", 10, "bold")).pack(side="left", padx=(0, 14))
+
+    pill_var = tk.StringVar(value="Checking services...")
+    tk.Label(hdr, textvariable=pill_var, bg="#020617", fg="#e2e8f0", font=("Monospace", 8, "bold")).pack(side="left")
+
+    # 2. Collapsible Activity Log Drawer (Ctrl+L)
+    log_visible = [True]
+    log_widget = app_ref.log_box.master if hasattr(app_ref, "log_box") else None
+
+    def toggle_log_drawer(event=None):
+        if not log_widget:
+            return
+        if log_visible.__getitem__(0):
+            log_widget.pack_forget()
+            log_visible.__setitem__(0, False)
+            btn_log.configure(text="📋 Show Log (Ctrl+L)")
+        else:
+            log_widget.pack(fill="x", padx=10, pady=(0, 8))
+            log_visible.__setitem__(0, True)
+            btn_log.configure(text="🔽 Hide Log (Ctrl+L)")
+
+    def clear_log_drawer():
+        if hasattr(app_ref, "log_box"):
+            app_ref.log_box.delete("1.0", tk.END)
+
+    btn_clear = tk.Button(hdr, text="🧹 Clear", command=clear_log_drawer, bg="#1e293b", fg="#cbd5e1", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
+    btn_clear.pack(side="right", padx=(4, 0))
+
+    btn_log = tk.Button(hdr, text="🔽 Hide Log (Ctrl+L)", command=toggle_log_drawer, bg="#1e293b", fg="#38bdf8", relief="flat", font=("Sans", 8, "bold"), padx=8, pady=2)
+    btn_log.pack(side="right")
+
+    root.bind("<Control-l>", toggle_log_drawer)
+
+    def poll_top_header():
+        try:
+            ng = subprocess.run(["systemctl", "is-active", "nginx"], capture_output=True, text=True).stdout.strip() == "active"
+            xt = subprocess.run(["pgrep", "-f", "xtream_server.py"], capture_output=True).returncode == 0
+            wp = subprocess.run(["pgrep", "-f", "web_player_daemon.py"], capture_output=True).returncode == 0
+            ts_r = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True)
+            ts_ip = ts_r.stdout.strip().splitlines().__getitem__(0) if ts_r.returncode == 0 and ts_r.stdout.strip() else "Offline"
+
+            ss_out = subprocess.check_output(["ss", "-tnH", "state", "established"], text=True)
+            live_cnt = sum(1 for ln in ss_out.splitlines() if len(ln.split()) >= 4 and ln.split().__getitem__(2).endswith((":80", ":8080", ":8093")) and not ln.split().__getitem__(3).startswith(("127.", "[::1]")))
+
+            pill_var.set(
+                f"Nginx: {'🟢' if ng else '🔴'}  |  Xtream: {'🟢' if xt else '🔴'}  |  Web Player: {'🟢' if wp else '🔴'}  |  Tailscale: {ts_ip}  |  Active Streams: {live_cnt}"
+            )
+        except Exception:
+            pass
+        if root.winfo_exists():
+            root.after(4000, poll_top_header)
+
+    poll_top_header()

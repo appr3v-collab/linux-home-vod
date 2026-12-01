@@ -3,7 +3,7 @@ import http.server, socketserver, urllib.parse, json, os, hashlib
 PORT = 8080
 SERVER_IP = "192.168.3.38"
 USERNAME = "abbas"
-PASSWORD = "Sa1DuQOxkFm0"
+PASSWORD = "123001"
 MEDIA_DIR = os.path.expanduser("~/media")
 POSTER_DIR = os.path.join(MEDIA_DIR, ".posters")
 VALID_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".ts", ".webm")
