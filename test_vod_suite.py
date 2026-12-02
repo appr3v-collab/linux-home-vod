@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import os, json, tempfile, unittest, threading, urllib.request, urllib.error, http.cookiejar, socket, time
+import os, json, tempfile, unittest, threading, urllib.request, urllib.error, http.cookiejar, socket, time, http.server, subprocess
+from unittest.mock import patch, MagicMock
 import vod_addons
 
 class TestVODSecurityAndLimits(unittest.TestCase):
@@ -57,21 +58,14 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         s.close()
 
         orig_srv = http.server.ThreadingHTTPServer
-        orig_sock = socket.socket
-        class FakeProbeSocket(orig_sock):
-            def connect_ex(self, addr):
-                return 111
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
-        http.server.ThreadingHTTPServer = test_srv
-        socket.socket = FakeProbeSocket
-        try:
-            vod_addons.start_pro_cinema_player(None, lambda m: None)
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(http.server, "ThreadingHTTPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
-        finally:
-            http.server.ThreadingHTTPServer = orig_srv
-            socket.socket = orig_sock
 
         base = f"http://127.0.0.1:{port}"
         cj_admin = http.cookiejar.CookieJar()
