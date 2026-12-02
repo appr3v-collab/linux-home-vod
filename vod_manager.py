@@ -81,6 +81,7 @@ class VODControlPanel:
         vod_addons.build_tailscale_card(self.tab_dash, self)
         vod_addons.build_pro_media_tab(self.tab_media, self)
         vod_addons.attach_studio_chrome(self)
+        vod_addons.start_mobile_admin_dashboard(self.log)
         def show_toast(msg):
             t = tk.Label(self.root, text=f"  {msg}  ", bg="#0284c7", fg="#ffffff", font=("Sans", 9, "bold"), pady=6, padx=10)
             t.place(relx=0.98, rely=0.95, anchor="se")
@@ -500,7 +501,7 @@ def scan_library():
             full_path = os.path.join(root, file)
             rel_path = os.path.relpath(full_path, MEDIA_DIR)
             parts = rel_path.split(os.sep)
-            ext = os.path.splitext(file).lstrip(".")
+            ext = os.path.splitext(file)[1].lstrip(".")
             title = os.path.splitext(file)
             encoded = urllib.parse.quote(rel_path)
             direct_url = f"http://{{SERVER_IP}}/media/{{encoded}}"

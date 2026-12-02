@@ -444,7 +444,6 @@ def start_enhanced_web_player(ip, log_fn):
             play_rel = qs.get("play", [""])[0]
 
             video_box = ""
-            next_ep_url = ""
             if play_rel:
                 full_play_f = os.path.join(MEDIA_DIR, play_rel)
                 parent_d = os.path.dirname(full_play_f)
@@ -592,7 +591,7 @@ _v15_player_started = False
 
 def start_pro_cinema_player(ip, log_fn):
     global _v15_player_started
-    if _v15_player_started:
+    if _v15_player_started or subprocess.run(["ss", "-tln"], capture_output=True, text=True).stdout.find(":8093 ") != -1:
         log_fn(f"[CINEMA PRO] Already active at http://{ip}:8093")
         return
     _v15_player_started = True
@@ -614,13 +613,31 @@ def start_pro_cinema_player(ip, log_fn):
                 except Exception:
                     pass
             import hashlib
-            tok = hashlib.sha256(f"{u_ok}:{p_ok}:vod8093".encode()).hexdigest()[:24]
-            if f"vod_auth={tok}" in self.headers.get("Cookie", ""):
+            tok = hashlib.sha256(f"{u_ok}:{p_ok}:vod_shared".encode()).hexdigest()[:24]
+            if f"vod_sess={tok}" in self.headers.get("Cookie", ""):
+                return True
+            iu_ok, ip_ok = "iptv", "vod1234"
+            iuf = os.path.join(HOME, ".vod_iptv_user.json")
+            if os.path.exists(iuf):
+                try:
+                    id_d = _json.load(open(iuf, "r", encoding="utf-8"))
+                    iu_ok, ip_ok = id_d.get("user", "iptv"), id_d.get("pass", "vod1234")
+                except Exception:
+                    pass
+            tok_iptv = hashlib.sha256(f"{iu_ok}:{ip_ok}:vod_iptv_only".encode()).hexdigest()[:24]
+            if f"vod_sess={tok_iptv}" in self.headers.get("Cookie", ""):
                 return True
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            if qs.get("u", [""]).__getitem__(0) == u_ok and qs.get("p", [""]).__getitem__(0) == p_ok:
+            u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
+            if u_try == iu_ok and p_try == ip_ok:
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"vod_auth={tok}; Path=/; Max-Age=2592000")
+                self.send_header("Set-Cookie", f"vod_sess={tok_iptv}; Path=/; Max-Age=2592000")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "REDIRECT"
+            if u_try == u_ok and p_try == p_ok:
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return "REDIRECT"
@@ -645,7 +662,7 @@ def start_pro_cinema_player(ip, log_fn):
             parsed_u = urllib.parse.urlparse(self.path)
             if parsed_u.path == "/logout":
                 self.send_response(302)
-                self.send_header("Set-Cookie", "vod_auth=deleted; Path=/; Max-Age=0")
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
@@ -673,9 +690,35 @@ def start_pro_cinema_player(ip, log_fn):
             qs = urllib.parse.parse_qs(parsed.query)
             play_list = qs.get("play", [])
             play_rel = play_list[0] if play_list else ""
+            live_idx_s = qs.get("live", [""]).__getitem__(0)
+            live_chs = []
+            m3u_p = os.path.join(HOME, "live_channels.m3u")
+            if os.path.exists(m3u_p):
+                cn_l = "Live Channel"
+                for ln_l in open(m3u_p, "r", encoding="utf-8", errors="replace"):
+                    s_l = ln_l.strip()
+                    if s_l.startswith("#EXTINF:"):
+                        cn_l = s_l.split(",")[-1].strip() or "Live Channel"
+                    elif s_l.startswith("http"):
+                        live_chs.append((cn_l, s_l))
 
             video_box = ""
-            if play_rel:
+            if live_idx_s.isdigit() and int(live_idx_s) < len(live_chs):
+                l_name, l_url = live_chs.__getitem__(int(live_idx_s))
+                video_box = f"""<div style="background:#000;padding:12px;border-radius:12px;margin:12px 16px;border:1px solid #334155;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <strong style="color:#4ade80;">🔴 LIVE: {l_name}</strong>
+                <a href="/" style="color:#94a3b8;text-decoration:none;font-size:12px;">✖ Close</a></div>
+                <video id="hls-vid" controls autoplay playsinline style="width:100%;max-height:440px;background:#000;border-radius:8px;"></video>
+                <div style="margin-top:8px;"><a href="vlc://{l_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a></div>
+                <script src="https://jsdelivr.net"></script>
+                <script>
+                const hv = document.getElementById("hls-vid");
+                const srcU = "{l_url}";
+                if (window.Hls && Hls.isSupported()) {{ const hls = new Hls(); hls.loadSource(srcU); hls.attachMedia(hv); }}
+                else {{ hv.src = srcU; }}
+                </script></div>"""
+            elif play_rel:
                 v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
                 safe_key = hashlib.md5(play_rel.encode("utf-8")).hexdigest()
                 video_box = f'''
@@ -716,6 +759,14 @@ def start_pro_cinema_player(ip, log_fn):
                         cards_html += f'<a class="card" data-cat="{cat}" data-title="{rel.lower()}" href="{href}">{poster_tag}<div style="font-size:11px;color:#38bdf8;">{cat}</div><div style="font-size:13px;font-weight:bold;color:#f8fafc;margin-top:2px;">{title_clean}</div></a>'
 
             cat_btns = "".join([f'<button class="catbtn" onclick="filterCat(\'{c}\')">{c}</button>' for c in sorted(cats)])
+            if live_chs:
+                if "📺 Live TV" not in cat_btns:
+                    cat_btns = '<button class="catbtn" onclick="filterCat(\'📺 Live TV\')">📺 Live TV</button>' + cat_btns
+                live_cards_str = ""
+                for idx_lv, (lv_n, lv_u) in enumerate(live_chs):
+                    live_cards_str += f'<a class="card" data-cat="📺 Live TV" data-title="{lv_n.lower()}" href="/?live={idx_lv}"><div style="aspect-ratio:2/3;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;"><span style="background:#dc2626;color:#fff;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:99px;margin-bottom:8px;">● LIVE TV</span><span style="font-size:28px;">📺</span></div><div class="meta"><div style="color:#f8fafc;font-weight:bold;font-size:13px;">{lv_n}</div><div style="color:#38bdf8;font-size:11px;margin-top:2px;">Live Stream</div></div></a>'
+                cards_html = live_cards_str + cards_html
+
             html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>Home VOD Cinema Pro</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px;max-width:1140px;margin:auto}}
             .top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}}
@@ -3315,6 +3366,17 @@ def attach_studio_chrome(app_ref):
 
     def poll_top_header():
         try:
+            cfg_p = os.path.join(HOME, ".vod_config.json")
+            if os.path.exists(cfg_p):
+                d_cfg = _json.load(open(cfg_p, "r", encoding="utf-8"))
+                u_disk, p_disk = d_cfg.get("user"), d_cfg.get("pass")
+                if u_disk and p_disk and (app_ref.user_var.get() != u_disk or app_ref.pass_var.get() != p_disk):
+                    app_ref.cfg["user"] = u_disk
+                    app_ref.cfg["pass"] = p_disk
+                    app_ref.user_var.set(u_disk)
+                    app_ref.pass_var.set(p_disk)
+                    app_ref.update_conn_banner()
+                    app_ref.log(f"[REMOTE SYNC] Credentials updated remotely to {u_disk} / {p_disk}")
             ng = subprocess.run(["systemctl", "is-active", "nginx"], capture_output=True, text=True).stdout.strip() == "active"
             xt = subprocess.run(["pgrep", "-f", "xtream_server.py"], capture_output=True).returncode == 0
             wp = subprocess.run(["pgrep", "-f", "web_player_daemon.py"], capture_output=True).returncode == 0
@@ -3333,3 +3395,430 @@ def attach_studio_chrome(app_ref):
             root.after(4000, poll_top_header)
 
     poll_top_header()
+
+_admin_web_started = False
+
+def start_mobile_admin_dashboard(log_fn=print):
+    global _admin_web_started
+    if _admin_web_started or subprocess.run(["ss", "-tln"], capture_output=True, text=True).stdout.find(":8095 ") != -1:
+        log_fn("[MOBILE ADMIN] Already active on port 8095")
+        return
+    _admin_web_started = True
+
+    class MobileAdminHandler(_http.BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            pass
+
+        def get_creds(self):
+            u_ok, p_ok = "abbas", "123"
+            xt_f = os.path.join(HOME, "xtream_server.py")
+            if os.path.exists(xt_f):
+                try:
+                    xt_txt = open(xt_f, "r", encoding="utf-8").read()
+                    mu = re.search(r'^USERNAME\s*=\s*["\']([^"\']+)["\']', xt_txt, re.M)
+                    mp = re.search(r'^PASSWORD\s*=\s*["\']([^"\']+)["\']', xt_txt, re.M)
+                    if mu:
+                        u_ok = mu.group(1)
+                    if mp:
+                        p_ok = mp.group(1)
+                except Exception:
+                    pass
+            return u_ok, p_ok
+
+        def check_admin_auth(self):
+            import hashlib
+            u_ok, p_ok = self.get_creds()
+            tok = hashlib.sha256(f"{u_ok}:{p_ok}:vod_shared".encode()).hexdigest()[:24]
+            if f"vod_sess={tok}" in self.headers.get("Cookie", ""):
+                return True
+            iu_ok, ip_ok = "iptv", "vod1234"
+            iuf = os.path.join(HOME, ".vod_iptv_user.json")
+            if os.path.exists(iuf):
+                try:
+                    id_d = _json.load(open(iuf, "r", encoding="utf-8"))
+                    iu_ok, ip_ok = id_d.get("user", "iptv"), id_d.get("pass", "vod1234")
+                except Exception:
+                    pass
+            tok_iptv = hashlib.sha256(f"{iu_ok}:{ip_ok}:vod_iptv_only".encode()).hexdigest()[:24]
+            if f"vod_sess={tok_iptv}" in self.headers.get("Cookie", ""):
+                return True
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
+            if u_try == iu_ok and p_try == ip_ok:
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"vod_sess={tok_iptv}; Path=/; Max-Age=2592000")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "REDIRECT"
+            if u_try == u_ok and p_try == p_ok:
+                self.send_response(302)
+                self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "REDIRECT"
+            err = '<p style="color:#f87171;font-size:13px;">Invalid admin credentials</p>' if "u" in qs else ""
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>VOD Admin Login</title>
+            <style>body{{background:#020617;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
+            .box{{background:#1e293b;padding:28px;border-radius:14px;width:300px;border:1px solid #334155}}
+            input{{width:100%;padding:11px;margin:8px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
+            button{{width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:8px}}</style></head>
+            <body><form class="box" method="GET" action="/"><h2 style="margin:0 0 12px;color:#38bdf8;">🛠 VOD Admin Panel</h2>{err}
+            <input name="u" placeholder="Admin Username" required><input name="p" type="password" placeholder="Admin Password" required>
+            <button type="submit">Unlock Admin Dashboard</button></form></body></html>"""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(html.encode("utf-8"))
+            return False
+
+        def do_POST(self):
+            if self.check_admin_auth() is not True:
+                return
+            try:
+                ctype = self.headers.get("Content-Type", "")
+                clen = int(self.headers.get("Content-Length", "0"))
+                if "boundary=" in ctype and clen > 0:
+                    boundary = ctype.split("boundary=").__getitem__(1).strip().encode()
+                    body = self.rfile.read(clen)
+                    for part in body.split(b"--" + boundary):
+                        if b'filename="' in part and b"\r\n\r\n" in part:
+                            hdr_b, file_data = part.split(b"\r\n\r\n", 1)
+                            file_data = file_data.rstrip(b"\r\n--")
+                            m_fn = re.search(rb'filename="([^"]+)"', hdr_b)
+                            if m_fn and file_data:
+                                safe_fn = os.path.basename(m_fn.group(1).decode("utf-8", errors="replace"))
+                                os.makedirs(os.path.join(MEDIA_DIR, "Movies"), exist_ok=True)
+                                with open(os.path.join(MEDIA_DIR, "Movies", safe_fn), "wb") as out_f:
+                                    out_f.write(file_data)
+            except Exception:
+                pass
+            self.send_response(302)
+            self.send_header("Location", "/?msg=uploaded")
+            self.end_headers()
+
+        def do_GET(self):
+            if self.check_admin_auth() is not True:
+                return
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query)
+            act = qs.get("act", [""]).__getitem__(0)
+            play_m = qs.get("play", [""]).__getitem__(0)
+            banner = "✅ Video uploaded to ~/media/Movies!" if qs.get("msg", [""]).__getitem__(0) == "uploaded" else ""
+
+            if parsed.path == "/logout":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+
+            if act == "restart":
+                subprocess.Popen(["bash", "-c", "pkill -f xtream_server.py || true; nohup python3 ~/xtream_server.py >~/xtream.log 2>&1 &"])
+                banner = "✅ Restarted Xtream API server!"
+            elif act == "posters":
+                def _p_job():
+                    os.makedirs(POSTER_DIR, exist_ok=True)
+                    for r_d, _, fls in os.walk(MEDIA_DIR):
+                        if ".posters" in r_d:
+                            continue
+                        for fn in fls:
+                            if fn.lower().endswith((".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts")):
+                                out_j = os.path.join(POSTER_DIR, os.path.splitext(fn).__getitem__(0) + ".jpg")
+                                if not os.path.exists(out_j):
+                                    subprocess.run(["ffmpeg", "-y", "-ss", "00:00:15", "-i", os.path.join(r_d, fn), "-vframes", "1", "-q:v", "3", out_j], capture_output=True)
+                threading.Thread(target=_p_job, daemon=True).start()
+                banner = "🎞 Generating missing posters in background!"
+            elif act == "ytdlp":
+                threading.Thread(target=lambda: subprocess.run(["pip", "install", "-U", "yt-dlp", "--break-system-packages"], capture_output=True), daemon=True).start()
+                banner = "⬆ Updating yt-dlp engine in background!"
+            elif act == "purge":
+                for lf_n in ("xtream.log", "admin_dl.log"):
+                    open(os.path.join(HOME, lf_n), "w").close()
+                banner = "🧹 Cleared server & download logs!"
+            elif act == "awake":
+                subprocess.Popen(["bash", "-c", "systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target 2>/dev/null || true"])
+                banner = "☕ Sleep/Suspend disabled — PC will stay awake 24/7!"
+            elif act == "reboot":
+                subprocess.Popen(["bash", "-c", "sleep 2 && reboot"])
+                banner = "🔄 Rebooting Kali server in 2 seconds..."
+
+            elif act == "kick":
+                kip = qs.get("ip", [""]).__getitem__(0).strip()
+                if kip and re.match(r"^[0-9.]+$", kip):
+                    subprocess.run(["ss", "-K", "dst", kip], capture_output=True)
+                    banner = f"⚡ Disconnected active stream from {kip}!"
+            elif act == "nick":
+                nip = qs.get("ip", [""]).__getitem__(0).strip()
+                nname = qs.get("name", [""]).__getitem__(0).strip()
+                if nip and nname:
+                    nick_f = os.path.join(HOME, ".vod_client_names.json")
+                    nd = _json.load(open(nick_f, "r", encoding="utf-8")) if os.path.exists(nick_f) else {}
+                    nd.__setitem__(nip, nname)
+                    _json.dump(nd, open(nick_f, "w", encoding="utf-8"), indent=2)
+                    banner = f"🏷 Saved VIP name '{nname}' for {nip}!"
+            elif act == "rename":
+                old_r = qs.get("old", [""]).__getitem__(0).strip()
+                new_r = qs.get("new", [""]).__getitem__(0).strip()
+                src_p = os.path.abspath(os.path.join(MEDIA_DIR, old_r))
+                dst_p = os.path.abspath(os.path.join(MEDIA_DIR, new_r))
+                if old_r and new_r and src_p.startswith(os.path.abspath(MEDIA_DIR) + os.sep) and dst_p.startswith(os.path.abspath(MEDIA_DIR) + os.sep) and os.path.isfile(src_p):
+                    os.makedirs(os.path.dirname(dst_p), exist_ok=True)
+                    shutil.move(src_p, dst_p)
+                    ob = os.path.splitext(os.path.basename(src_p)).__getitem__(0)
+                    nb_name = os.path.splitext(os.path.basename(dst_p)).__getitem__(0)
+                    for s_e, d_e in [(os.path.join(POSTER_DIR, ob + ".jpg"), os.path.join(POSTER_DIR, nb_name + ".jpg")), (os.path.splitext(src_p).__getitem__(0) + ".srt", os.path.splitext(dst_p).__getitem__(0) + ".srt")]:
+                        if os.path.exists(s_e) and s_e != d_e:
+                            shutil.move(s_e, d_e)
+                    banner = f"✏ Renamed/Moved to {new_r}!"
+            elif act == "del":
+                rel_d = qs.get("f", [""]).__getitem__(0)
+                full_d = os.path.abspath(os.path.join(MEDIA_DIR, rel_d))
+                if full_d.startswith(os.path.abspath(MEDIA_DIR) + os.sep) and os.path.isfile(full_d):
+                    os.remove(full_d)
+                    base_d = os.path.splitext(os.path.basename(full_d)).__getitem__(0)
+                    for extra in (os.path.join(POSTER_DIR, base_d + ".jpg"), os.path.splitext(full_d).__getitem__(0) + ".srt"):
+                        if os.path.exists(extra):
+                            os.remove(extra)
+                    banner = f"🗑 Deleted {os.path.basename(full_d)}!"
+            elif act == "addtv":
+                cname = qs.get("cname", [""]).__getitem__(0).strip()
+                curl = qs.get("curl", [""]).__getitem__(0).strip()
+                if cname and curl.startswith("http"):
+                    m3u_f = os.path.join(HOME, "live_channels.m3u")
+                    if not os.path.exists(m3u_f):
+                        open(m3u_f, "w", encoding="utf-8").write("#EXTM3U\n")
+                    with open(m3u_f, "a", encoding="utf-8") as mf:
+                        mf.write(f"#EXTINF:-1,{cname}\n{curl}\n")
+                    banner = f"📺 Added Live TV channel '{cname}'!"
+            elif act == "deltv":
+                idx_del = int(qs.get("idx", ["-1"]).__getitem__(0))
+                m3u_f = os.path.join(HOME, "live_channels.m3u")
+                if os.path.exists(m3u_f) and idx_del >= 0:
+                    chs = []
+                    cn = "Channel"
+                    for ln in open(m3u_f, "r", encoding="utf-8", errors="replace"):
+                        s = ln.strip()
+                        if s.startswith("#EXTINF:"): cn = s.split(",")[-1].strip()
+                        elif s.startswith("http"): chs.append((cn, s))
+                    if idx_del < len(chs):
+                        removed = chs.pop(idx_del)
+                        with open(m3u_f, "w", encoding="utf-8") as mf:
+                            mf.write("#EXTM3U\n")
+                            for n_c, u_c in chs:
+                                mf.write(f"#EXTINF:-1,{n_c}\n{u_c}\n")
+                        banner = f"🗑 Removed channel '{removed.__getitem__(0)}'!"
+            elif act == "setiptv":
+                iu_new = qs.get("iu", [""]).__getitem__(0).strip()
+                ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
+                if iu_new and ip_new:
+                    _json.dump({"user": iu_new, "pass": ip_new}, open(os.path.join(HOME, ".vod_iptv_user.json"), "w", encoding="utf-8"), indent=2)
+                    banner = f"👤 Updated IPTV-Only Viewer account to {iu_new}!"
+            elif act == "setiptv":
+                iu_new = qs.get("iu", [""]).__getitem__(0).strip()
+                ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
+                if iu_new and ip_new:
+                    _json.dump({"user": iu_new, "pass": ip_new}, open(os.path.join(HOME, ".vod_iptv_user.json"), "w", encoding="utf-8"), indent=2)
+                    banner = f"👤 Updated IPTV-Only Viewer account to {iu_new}!"
+            elif act == "chpass":
+                new_u = qs.get("nu", [""]).__getitem__(0).strip()
+                new_p = qs.get("np", [""]).__getitem__(0).strip()
+                xt_f = os.path.join(HOME, "xtream_server.py")
+                if new_u and new_p and os.path.exists(xt_f):
+                    txt = open(xt_f, "r", encoding="utf-8").read()
+                    txt = re.sub(r'^USERNAME\s*=\s*["\'][^"\']+["\']', f'USERNAME = "{new_u}"', txt, flags=re.M)
+                    txt = re.sub(r'^PASSWORD\s*=\s*["\'][^"\']+["\']', f'PASSWORD = "{new_p}"', txt, flags=re.M)
+                    open(xt_f, "w", encoding="utf-8").write(txt)
+                    cfg_f = os.path.join(HOME, ".vod_config.json")
+                    if os.path.exists(cfg_f):
+                        try:
+                            cd = _json.load(open(cfg_f, "r", encoding="utf-8"))
+                            cd["user"], cd["pass"] = new_u, new_p
+                            _json.dump(cd, open(cfg_f, "w", encoding="utf-8"), indent=2)
+                        except Exception:
+                            pass
+                    subprocess.Popen(["bash", "-c", "pkill -f xtream_server.py || true; nohup python3 ~/xtream_server.py >~/xtream.log 2>&1 &"])
+                    banner = f"🔐 Updated credentials to {new_u} & restarted Xtream API!"
+            elif act == "dl":
+                dl_url = qs.get("url", [""]).__getitem__(0).strip()
+                dl_mode = qs.get("mode", ["mp4"]).__getitem__(0)
+                if dl_url.startswith("http"):
+                    def _dl_job():
+                        yt_bin = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp") or "yt-dlp"
+                        log_p = os.path.join(HOME, "admin_dl.log")
+                        if dl_mode == "mp3":
+                            os.makedirs(os.path.join(MEDIA_DIR, "Audio"), exist_ok=True)
+                            cmd = [yt_bin, "-x", "--audio-format", "mp3", "--newline", "-o", os.path.join(MEDIA_DIR, "Audio", "%(title)s.%(ext)s"), dl_url]
+                        else:
+                            os.makedirs(os.path.join(MEDIA_DIR, "Movies"), exist_ok=True)
+                            cmd = [yt_bin, "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4", "--newline", "-o", os.path.join(MEDIA_DIR, "Movies", "%(title)s.%(ext)s"), dl_url]
+                        with open(log_p, "w", encoding="utf-8") as lf:
+                            subprocess.run(cmd, stdout=lf, stderr=subprocess.STDOUT)
+                    threading.Thread(target=_dl_job, daemon=True).start()
+                    banner = f"⬇ Started background download ({dl_mode.upper()}) — watch Live Logs below!"
+
+            ng_ok = subprocess.run(["systemctl", "is-active", "nginx"], capture_output=True, text=True).stdout.strip() == "active"
+            xt_ok = subprocess.run(["pgrep", "-f", "xtream_server.py"], capture_output=True).returncode == 0
+            wp_ok = subprocess.run(["pgrep", "-f", "web_player_daemon.py"], capture_output=True).returncode == 0
+            free_gb = shutil.disk_usage(MEDIA_DIR).free / (1024**3)
+            load1 = open("/proc/loadavg").read().split().__getitem__(0)
+            auto_ref = qs.get("auto", ["0"]).__getitem__(0) == "1"
+
+            nicks = {}
+            nick_f = os.path.join(HOME, ".vod_client_names.json")
+            if os.path.exists(nick_f):
+                try:
+                    nicks = _json.load(open(nick_f, "r", encoding="utf-8"))
+                except Exception:
+                    pass
+
+            devs = []
+            tot_bps = 0
+            try:
+                ss_out = subprocess.check_output(["ss", "-tinH", "state", "established"], text=True)
+                cur_d = None
+                for ln in ss_out.splitlines():
+                    if not ln[:1].isspace():
+                        pts = ln.split()
+                        cur_d = None
+                        if len(pts) >= 4 and pts.__getitem__(2).endswith((":80", ":8080", ":8093")):
+                            dip = pts.__getitem__(3).rsplit(":", 1).__getitem__(0).replace("::ffff:", "").strip("[]")
+                            if dip and not dip.startswith("127."):
+                                cur_d = dip
+                                if dip not in devs:
+                                    devs.append(dip)
+                    elif cur_d:
+                        md = re.search(r"delivery_rate (\d+)bps", ln)
+                        if md:
+                            tot_bps += int(md.group(1))
+            except Exception:
+                pass
+
+            mbps_out = tot_bps / 1_000_000.0
+            dev_rows = []
+            for d in devs:
+                label_d = f"★ {nicks.get(d)} ({d})" if d in nicks else d
+                dev_rows.append(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;gap:6px;"><span style="font-size:13px;">🟢 {label_d}</span><div style="display:flex;gap:4px;"><button type="button" onclick="let n=prompt(\'Enter VIP nickname for {d}:\',\'{nicks.get(d,"")}\');if(n)location.href=\'/?act=nick&ip={d}&name=\'+encodeURIComponent(n)" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;font-size:11px;">🏷</button><a href="/?act=kick&ip={d}" style="background:#b91c1c;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">⚡ Kick</a></div></div>')
+            dev_html = "".join(dev_rows) or '<p style="color:#94a3b8;margin:4px 0;">No active streams right now</p>'
+
+            tv_rows = []
+            m3u_f = os.path.join(HOME, "live_channels.m3u")
+            if os.path.exists(m3u_f):
+                cn = "Channel"
+                c_idx = 0
+                for ln in open(m3u_f, "r", encoding="utf-8", errors="replace"):
+                    s = ln.strip()
+                    if s.startswith("#EXTINF:"): cn = s.split(",")[-1].strip()
+                    elif s.startswith("http"):
+                        tv_rows.append(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #334155;font-size:12px;"><span>📺 <b>{cn}</b></span><a href="/?act=deltv&idx={c_idx}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div>')
+                        c_idx += 1
+
+            host_only = self.headers.get("Host", "100.115.72.123").split(":", 1).__getitem__(0)
+            media_rows = []
+            for r_d, _, fls in os.walk(MEDIA_DIR):
+                if ".posters" in r_d:
+                    continue
+                for fn in sorted(fls):
+                    if fn.lower().endswith((".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts", ".mp3", ".m4a")):
+                        fp = os.path.join(r_d, fn)
+                        rel_m = os.path.relpath(fp, MEDIA_DIR)
+                        sz_m = os.path.getsize(fp)
+                        sz_s = f"{sz_m/(1024**3):.1f}GB" if sz_m >= 1024**3 else f"{sz_m/(1024**2):.0f}MB"
+                        q_rel = urllib.parse.quote(rel_m)
+                        esc_rel = rel_m.replace("'", "\\'")
+                        media_rows.append(f'<div class="mitem" data-n="{rel_m.lower()}" style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #334155;gap:6px;"><span style="font-size:12px;word-break:break-word;">{rel_m} <b style="color:#38bdf8;">({sz_s})</b></span><div style="display:flex;gap:4px;flex-shrink:0;"><a href="/?play={q_rel}" style="background:#15803d;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">▶</a><button type="button" onclick="let nr=prompt(\'Rename or move path:\',\'{esc_rel}\');if(nr&&nr!==\'{esc_rel}\')location.href=\'/?act=rename&old={q_rel}&new=\'+encodeURIComponent(nr)" style="background:#0284c7;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px;">✏</button><a href="/?act=del&f={q_rel}" onclick="return confirm(\'Delete {fn}?\')" style="background:#b91c1c;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🗑</a></div></div>')
+
+            log_lines = []
+            for lf_n in ("admin_dl.log", "xtream.log"):
+                lp = os.path.join(HOME, lf_n)
+                if os.path.exists(lp):
+                    lines_f = open(lp, "r", encoding="utf-8", errors="replace").readlines()[-12:]
+                    if lines_f:
+                        log_lines.append(f"--- {lf_n} ---")
+                        log_lines.extend([l.rstrip() for l in lines_f])
+            log_txt = ("\n".join(log_lines) or "No recent log entries.").replace("<", "&lt;")
+
+            b_html = f'<div style="background:#065f46;color:#ecfdf5;padding:10px;border-radius:8px;margin-bottom:12px;font-weight:bold;">{banner}</div>' if banner else ""
+            if play_m:
+                v_src = f"http://{host_only}/media/{urllib.parse.quote(play_m)}"
+                b_html += f'<div class="card"><h3>▶ Now Playing: {os.path.basename(play_m)}</h3><video src="{v_src}" controls autoplay playsinline style="width:100%;max-height:360px;background:#000;border-radius:8px;"></video><div style="display:flex;gap:8px;margin-top:8px;"><a class="btn" style="flex:1;background:#ea580c;" href="vlc://{v_src}">📱 Open in VLC</a><a class="btn gry" style="flex:1;" href="/">✖ Close Player</a></div></div>'
+
+            meta_ref = '<meta http-equiv="refresh" content="10">' if auto_ref and not play_m else ""
+            auto_btn = '<a href="/" style="background:#15803d;color:#fff;padding:5px 9px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">⏱ Auto-Refresh: ON</a>' if auto_ref else '<a href="/?auto=1" style="background:#334155;color:#fff;padding:5px 9px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">⏱ Auto-Refresh: OFF</a>'
+            cur_u, _ = self.get_creds()
+
+            page = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">{meta_ref}<title>VOD Mobile Admin</title>
+            <style>body{{background:#0f172a;color:#f8fafc;font-family:sans-serif;margin:0;padding:14px;max-width:660px;margin:auto}}
+            .card{{background:#1e293b;padding:14px;border-radius:12px;margin-bottom:12px;border:1px solid #334155}}
+            h2,h3{{margin:0 0 10px;color:#38bdf8}} .grid{{display:grid;grid-template-columns:1fr 1fr;gap:8px}}
+            a.btn,button{{display:block;text-align:center;background:#2563eb;color:#fff;padding:11px 8px;border-radius:8px;text-decoration:none;font-weight:bold;border:none;font-size:13px;cursor:pointer}}
+            a.grn{{background:#15803d}} a.red{{background:#b91c1c}} a.gry{{background:#334155}}
+            input,select{{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
+            pre{{background:#020617;color:#cbd5e1;padding:10px;border-radius:8px;font-size:11px;overflow-x:auto;max-height:180px;margin:0}}</style></head><body>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px;">
+            <h2 style="margin:0;font-size:19px;">🛠 VOD Admin</h2><div style="display:flex;gap:8px;align-items:center;">{auto_btn}<a href="/logout" style="color:#94a3b8;font-size:12px;text-decoration:none;">Logout</a></div></div>
+            {b_html}
+            <div class="card"><h3>📊 Live Server & Network Telemetry</h3>
+            <p style="margin:4px 0;">Nginx: <b>{'🟢 ON' if ng_ok else '🔴 OFF'}</b> &nbsp;|&nbsp; Xtream: <b>{'🟢 ON' if xt_ok else '🔴 OFF'}</b> &nbsp;|&nbsp; Web UI: <b>{'🟢 ON' if wp_ok else '🔴 OFF'}</b></p>
+            <p style="margin:4px 0;">CPU Load: <b>{load1}</b> &nbsp;|&nbsp; Free Disk: <b>{free_gb:.1f} GB</b> &nbsp;|&nbsp; Live Speed: <b style="color:#4ade80;">{mbps_out:.2f} Mbps</b></p></div>
+
+            <div class="card"><h3>⚡ Server, Power & Media Controls</h3><div class="grid">
+            <a class="btn grn" href="/?act=restart">🔄 Restart Xtream API</a>
+            <a class="btn" href="/?act=posters">🎞 Generate Posters</a>
+            <a class="btn gry" href="/?act=awake">☕ Keep PC Awake</a>
+            <a class="btn gry" href="/?act=ytdlp">⬆ Update yt-dlp</a>
+            <a class="btn red" href="/?act=purge">🧹 Purge Logs</a>
+            <a class="btn red" href="/?act=reboot" onclick="return confirm('Reboot Kali PC now?')">🔌 Reboot Server</a>
+            <a class="btn gry" href="/">↻ Refresh All</a>
+            <a class="btn grn" href="http://{host_only}:8093">🍿 Open Web Player</a>
+            </div></div>
+
+            <div class="card"><h3>📱 Active Connected Devices ({len(devs)})</h3>{dev_html}</div>
+
+            <div class="card"><h3>⬇ Remote URL Downloader</h3><form method="GET" action="/">
+            <input type="hidden" name="act" value="dl">
+            <input name="url" placeholder="Paste YouTube or video URL here..." required>
+            <select name="mode"><option value="mp4">Movies (1080p MP4)</option><option value="mp3">Audio Only (MP3)</option></select>
+            <button type="submit" style="width:100%;background:#15803d;margin-top:4px;">⬇ Download to Server</button></form></div>
+
+            <div class="card"><h3>📤 Upload Video From Phone</h3><form method="POST" action="/" enctype="multipart/form-data">
+            <input type="file" name="file" accept="video/*,audio/*" required>
+            <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">⬆ Upload to Movies</button></form></div>
+
+            <div class="card"><h3>🎬 Remote Media Manager ({len(media_rows)} files)</h3>
+            <input type="text" placeholder="Search movies, series or audio..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.mitem').forEach(e=>e.style.display=e.dataset.n.includes(q)?'flex':'none')">
+            <div style="max-height:280px;overflow-y:auto;margin-top:6px;">{"".join(media_rows) or '<p style="color:#94a3b8;">No media files found.</p>'}</div></div>
+
+            <div class="card"><h3>📺 Remote Live TV Channels ({len(tv_rows)})</h3>
+            <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addtv">
+            <input name="cname" placeholder="Channel Name (e.g. Al Jazeera Live)" required>
+            <input name="curl" placeholder="Stream URL (http://...m3u8)" required>
+            <button type="submit" style="width:100%;background:#2563eb;margin-top:4px;">➕ Add Live Channel</button></form>
+            {"".join(tv_rows) or '<p style="color:#94a3b8;margin:4px 0;">No custom Live TV channels yet.</p>'}</div>
+
+            <div class="card"><h3>👤 IPTV-Only Viewer Account (No Admin Access)</h3>
+            <p style="font-size:12px;color:#94a3b8;margin:0 0 6px;">Share these credentials for IPTV apps & Web Player (:8093). Blocked from Admin (:8095).</p>
+            <form method="GET" action="/"><input type="hidden" name="act" value="setiptv">
+            <input name="iu" value="{_json.load(open(os.path.join(HOME, '.vod_iptv_user.json'))).get('user','iptv') if os.path.exists(os.path.join(HOME, '.vod_iptv_user.json')) else 'iptv'}" placeholder="IPTV Username" required>
+            <input name="ipw" value="{_json.load(open(os.path.join(HOME, '.vod_iptv_user.json'))).get('pass','vod1234') if os.path.exists(os.path.join(HOME, '.vod_iptv_user.json')) else 'vod1234'}" placeholder="IPTV Password" required>
+            <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">💾 Save IPTV User Credentials</button></form></div>
+
+            <div class="card"><h3>🔐 System Admin Credentials (Full Control)</h3>
+            <form method="GET" action="/"><input type="hidden" name="act" value="chpass">
+            <input name="nu" value="{cur_u}" placeholder="New Username" required>
+            <input name="np" type="password" placeholder="New Password" required>
+            <button type="submit" style="width:100%;background:#b91c1c;margin-top:4px;">💾 Save Password & Restart API</button></form></div>
+
+            <div class="card"><h3>📜 Live Server & Download Logs</h3><pre>{log_txt}</pre></div>
+            </body></html>"""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page.encode("utf-8"))
+
+    def serve_admin():
+        _ss.TCPServer.allow_reuse_address = True
+        with _ss.TCPServer(("0.0.0.0", 8095), MobileAdminHandler) as httpd:
+            httpd.serve_forever()
+
+    threading.Thread(target=serve_admin, daemon=True).start()
+    log_fn("[MOBILE ADMIN] Pro Mobile Admin Dashboard active on port 8095")
