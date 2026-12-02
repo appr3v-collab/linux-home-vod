@@ -9,6 +9,49 @@ from PIL import ImageTk
 HOME = os.path.expanduser("~")
 
 
+
+def kick_client_ip(kip):
+    if not kip or not re.match(r"^[0-9a-fA-F.:]+$", kip):
+        return False
+    # 1. Drop established TCP sockets via sudo -n ss -K (works for root & passwordless sudo)
+    subprocess.run(["sudo", "-n", "ss", "-K", "dst", kip], capture_output=True)
+    subprocess.run(["ss", "-K", "dst", kip], capture_output=True)
+    # 2. Evict IP from active viewer slots & live watching tracker
+    for fn_name in (".vod_active_sessions.json", ".vod_live_watching.json"):
+        fp = os.path.join(HOME, fn_name)
+        if os.path.exists(fp):
+            try:
+                d = _json.load(open(fp, "r", encoding="utf-8"))
+                if fn_name == ".vod_active_sessions.json":
+                    for u in list(d.keys()):
+                        d[u].pop(kip, None)
+                else:
+                    d.pop(kip, None)
+                _json.dump(d, open(fp, "w", encoding="utf-8"), indent=2)
+            except Exception:
+                pass
+    # 3. Record 60s kick cooldown so browser/player cannot auto-reconnect immediately
+    kf = os.path.join(HOME, ".vod_kicked_ips.json")
+    try:
+        kd = _json.load(open(kf, "r", encoding="utf-8")) if os.path.exists(kf) else {}
+    except Exception:
+        kd = {}
+    now_t = time.time()
+    kd = {ip_k: exp for ip_k, exp in kd.items() if exp > now_t}
+    kd[kip] = now_t + 60.0
+    _json.dump(kd, open(kf, "w", encoding="utf-8"), indent=2)
+    return True
+
+def is_ip_kicked(ip_addr):
+    kf = os.path.join(HOME, ".vod_kicked_ips.json")
+    if not os.path.exists(kf):
+        return False
+    try:
+        kd = _json.load(open(kf, "r", encoding="utf-8"))
+        return float(kd.get(ip_addr, 0)) > time.time()
+    except Exception:
+        return False
+
 def create_guest_share_token(rel_path, hours=24):
     import secrets
     sf = os.path.join(HOME, ".vod_guest_links.json")
@@ -877,6 +920,12 @@ def start_pro_cinema_player(ip, log_fn):
                 return
             _u_lim = getattr(self, "_cur_user", "")
             _ip_lim = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
+            if is_ip_kicked(_ip_lim):
+                self.send_response(403)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<!DOCTYPE html><html><body style='background:#0f172a;color:#fecaca;font-family:sans-serif;text-align:center;padding:40px;'><h2>Stream Disconnected by Admin</h2><p>Please wait 60 seconds before reconnecting.</p></body></html>")
+                return
             _ok_lim, _max_lim = check_web_conn_limit(_u_lim, _ip_lim)
             if not _ok_lim:
                 self.send_response(429)
@@ -4642,9 +4691,8 @@ def start_mobile_admin_dashboard(log_fn=print):
 
             elif act == "kick":
                 kip = qs.get("ip", [""]).__getitem__(0).strip()
-                if kip and re.match(r"^[0-9.]+$", kip):
-                    subprocess.run(["ss", "-K", "dst", kip], capture_output=True)
-                    banner = f"⚡ Disconnected active stream from {kip}!"
+                if kick_client_ip(kip):
+                    banner = f"⚡ Disconnected & blocked {kip} for 60s!"
             elif act == "nick":
                 nip = qs.get("ip", [""]).__getitem__(0).strip()
                 nname = qs.get("name", [""]).__getitem__(0).strip()

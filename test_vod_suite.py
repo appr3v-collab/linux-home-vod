@@ -250,5 +250,38 @@ class TestVODFullSuite(unittest.TestCase):
                 urllib.request.urlopen(f"{base}/?guest={expired_tok}")
             self.assertEqual(ctx.exception.code, 403)
 
+
+    def test_9_kick_stream_evicts_session_and_blocks_reconnect(self):
+        # Seed active session & live watching entry for IP 10.55.55.9
+        vod_addons.check_web_conn_limit("one_dev", "10.55.55.9")
+        self.assertTrue(vod_addons.kick_client_ip("10.55.55.9"))
+        self.assertTrue(vod_addons.is_ip_kicked("10.55.55.9"))
+
+        # Verify session slot was freed immediately so another IP can connect
+        ok_new, _ = vod_addons.check_web_conn_limit("one_dev", "10.55.55.10")
+        self.assertTrue(ok_new)
+
+        # Verify kicked IP receives HTTP 403 on Cinema Pro (:8093)
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+
+            req_kicked = urllib.request.Request(f"{base}/", headers={"X-Forwarded-For": "10.55.55.9"})
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                op.open(req_kicked)
+            self.assertEqual(ctx.exception.code, 403)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
