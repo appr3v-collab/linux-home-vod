@@ -214,5 +214,41 @@ class TestVODFullSuite(unittest.TestCase):
             nightly_maintenance.POSTER_DIR = orig_np
             nightly_maintenance.BKP_DIR = orig_nb
 
+
+    def test_8_guest_share_links_and_expiration(self):
+        # 1. Expired guest token is rejected
+        expired_tok = vod_addons.create_guest_share_token("Movies/AllowedFilm.mp4", hours=-1)
+        self.assertIsNone(vod_addons.verify_guest_share_token(expired_tok))
+
+        # 2. HTTP integration test: admin generates 24h link, guest watches single video without library access
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+
+            res = json.loads(op.open(f"{base}/api/share?rel=Movies/AllowedFilm.mp4&hrs=24").read().decode("utf-8"))
+            self.assertTrue(len(res["token"]) > 8)
+
+            # Unauthenticated guest opens /?guest=<token>
+            guest_html = urllib.request.urlopen(f"{base}/?guest={res['token']}").read().decode("utf-8")
+            self.assertIn("Guest Screening: AllowedFilm.mp4", guest_html)
+            self.assertNotIn("RestrictedShow", guest_html)
+
+            # Expired guest link returns HTTP 403
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"{base}/?guest={expired_tok}")
+            self.assertEqual(ctx.exception.code, 403)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -8,6 +8,36 @@ from PIL import ImageTk
 
 HOME = os.path.expanduser("~")
 
+
+def create_guest_share_token(rel_path, hours=24):
+    import secrets
+    sf = os.path.join(HOME, ".vod_guest_links.json")
+    try:
+        db = _json.load(open(sf, "r", encoding="utf-8")) if os.path.exists(sf) else {}
+    except Exception:
+        db = {}
+    now_t = time.time()
+    db = {k: v for k, v in db.items() if v.get("exp", 0) > now_t}
+    tok = secrets.token_urlsafe(12)
+    db[tok] = {"rel": rel_path, "exp": now_t + (float(hours) * 3600.0)}
+    _json.dump(db, open(sf, "w", encoding="utf-8"), indent=2)
+    return tok
+
+def verify_guest_share_token(tok):
+    if not tok:
+        return None
+    sf = os.path.join(HOME, ".vod_guest_links.json")
+    if not os.path.exists(sf):
+        return None
+    try:
+        db = _json.load(open(sf, "r", encoding="utf-8"))
+        rec = db.get(tok)
+        if rec and rec.get("exp", 0) > time.time():
+            return rec.get("rel")
+    except Exception:
+        pass
+    return None
+
 def fetch_tmdb_metadata(log_fn=print, done_cb=None):
     def _worker():
         cfg_f = os.path.join(HOME, ".vod_config.json")
@@ -822,6 +852,27 @@ def start_pro_cinema_player(ip, log_fn):
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
+            _qs_g = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            _gtok = _qs_g.get("guest", [""]).__getitem__(0).strip()
+            if _gtok:
+                _g_rel = verify_guest_share_token(_gtok)
+                if not _g_rel:
+                    self.send_response(403)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b"<!DOCTYPE html><html><body style='background:#0f172a;color:#fecaca;font-family:sans-serif;text-align:center;padding:40px;'><h2>Guest Link Expired or Invalid</h2></body></html>")
+                    return
+                _gv_url = f"http://{self.headers.get('Host', ip).split(':', 1)[0]}/media/{urllib.parse.quote(_g_rel)}"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Guest Screening</title></head>
+                <body style="background:#0f172a;color:#f8fafc;font-family:sans-serif;max-width:960px;margin:auto;padding:18px;">
+                <h2 style="color:#38bdf8;">🍿 Guest Screening: {os.path.basename(_g_rel)}</h2>
+                <video src="{_gv_url}" controls autoplay playsinline style="width:100%;max-height:72vh;background:#000;border-radius:10px;"></video>
+                <p style="color:#94a3b8;font-size:12px;">Single-video temporary guest pass (library browsing disabled).</p>
+                </body></html>""".encode("utf-8"))
+                return
             if self.check_web_auth() is not True:
                 return
             _u_lim = getattr(self, "_cur_user", "")
@@ -859,6 +910,17 @@ def start_pro_cinema_player(ip, log_fn):
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(_json.dumps(u_st).encode("utf-8"))
+                return
+            if parsed_u.path == "/api/share":
+                qs_sh = urllib.parse.parse_qs(parsed_u.query)
+                rel_sh = qs_sh.get("rel", [""]).__getitem__(0).strip()
+                hrs_sh = float(qs_sh.get("hrs", ["24"]).__getitem__(0) or 24)
+                tok_sh = create_guest_share_token(rel_sh, hrs_sh) if rel_sh else ""
+                sh_url = f"http://{self.headers.get('Host', ip)}/?guest={tok_sh}"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(_json.dumps({"token": tok_sh, "url": sh_url}).encode("utf-8"))
                 return
             if parsed_u.path == "/manifest.json":
                 m_body = _json.dumps({
@@ -986,6 +1048,7 @@ def start_pro_cinema_player(ip, log_fn):
                     <button onclick="document.getElementById('vp').playbackRate=1.5">1.5x</button>
                     <button onclick="document.getElementById('vp').playbackRate=2.0">2.0x</button>
                     <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a>
+                    <button type="button" onclick="fetch('/api/share?rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>prompt('24-Hour Guest Watch Link (Copy & Share):', d.url))" style="background:#0284c7;">🔗 Share 24h Link</button>
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
                   <script>
