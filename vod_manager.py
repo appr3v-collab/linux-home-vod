@@ -99,6 +99,7 @@ class VODControlPanel:
         self.update_conn_banner()
         self.auto_refresh_loop()
         vod_addons.start_folder_watcher(self.log, lambda: self.root.after(0, self.populate_media_tree))
+        vod_addons.start_watch_pipeline_bg(self.log, lambda: self.root.after(0, self.populate_media_tree))
         vod_addons.start_watchdog(XTREAM_SCRIPT, XTREAM_LOG, self.log)
 
     def build_dashboard_tab(self):

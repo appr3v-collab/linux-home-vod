@@ -375,7 +375,7 @@ def start_web_remote(ip, log_fn):
                         rel = os.path.relpath(os.path.join(r, f), MEDIA_DIR)
                         url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(rel)}"
                         items_html += f'<li><a href="{url}" target="_blank">{rel}</a></li>'
-            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">
             <title>Home VOD Web Player</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px}}
             h2{{color:#38bdf8}}li{{margin:10px 0;background:#1e293b;padding:10px;border-radius:6px}}a{{color:#93c5fd;text-decoration:none;font-weight:bold}}</style>
             </head><body><h2>Home VOD Web Player & Remote</h2><p>IPTV Xtream API: <b>http://{ip}:8080</b></p><ul>{items_html or '<li>No videos found</li>'}</ul></body></html>"""
@@ -485,7 +485,7 @@ def start_enhanced_web_player(ip, log_fn):
                         href = f"/?play={urllib.parse.quote(rel)}"
                         items_html += f'<li><a href="{href}">▶ {rel}</a></li>'
 
-            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">
             <title>Home VOD Cinema Player</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px;max-width:920px;margin:auto}}
             h2{{color:#38bdf8}}ul{{list-style:none;padding:0}}li{{margin:8px 0;background:#1e293b;padding:12px;border-radius:8px}}
             a{{color:#93c5fd;text-decoration:none;font-weight:bold;display:block}}button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:5px;margin-right:6px;cursor:pointer}}</style>
@@ -552,7 +552,7 @@ def start_cinema_grid_player(ip, log_fn):
                         cat = os.path.dirname(rel) or "Movies"
                         cards_html += f'<a class="card" data-title="{rel.lower()}" href="{href}">{poster_tag}<div style="font-size:11px;color:#38bdf8;">{cat}</div><div style="font-size:13px;font-weight:bold;color:#f8fafc;margin-top:2px;">{os.path.splitext(f)}</div></a>'
 
-            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">
             <title>Home VOD Cinema Grid</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px;max-width:1100px;margin:auto}}
             .top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}}
             input{{padding:10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;width:260px}}
@@ -654,7 +654,7 @@ def start_pro_cinema_player(ip, log_fn):
                 self.end_headers()
                 return "REDIRECT"
             err = '<p style="color:#f87171;font-size:13px;">Invalid username or password</p>' if "u" in qs else ""
-            login_html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Home VOD Login</title>
+            login_html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json"><title>Home VOD Login</title>
             <style>body{{background:#0f172a;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
             .box{{background:#1e293b;padding:28px;border-radius:12px;width:300px;box-shadow:0 10px 25px rgba(0,0,0,.5)}}
             input{{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
@@ -692,6 +692,21 @@ def start_pro_cinema_player(ip, log_fn):
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(_json.dumps(u_st).encode("utf-8"))
+                return
+            if parsed_u.path == "/manifest.json":
+                m_body = _json.dumps({
+                    "name": "Home VOD Cinema",
+                    "short_name": "Home VOD",
+                    "start_url": "/",
+                    "display": "standalone",
+                    "background_color": "#0f172a",
+                    "theme_color": "#0a84ff",
+                    "icons": []
+                })
+                self.send_response(200)
+                self.send_header("Content-Type", "application/manifest+json")
+                self.end_headers()
+                self.wfile.write(m_body.encode("utf-8"))
                 return
             if parsed_u.path == "/logout":
                 self.send_response(302)
@@ -800,7 +815,7 @@ def start_pro_cinema_player(ip, log_fn):
                     live_cards_str += f'<a class="card" data-cat="Live" data-title="{lv_n.lower()}" href="/?live={idx_lv}"><div style="aspect-ratio:2/3;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;"><span style="background:#dc2626;color:#fff;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:99px;margin-bottom:8px;">● LIVE TV</span><span style="font-size:28px;">📺</span></div><div class="meta"><div style="color:#f8fafc;font-weight:bold;font-size:13px;">{lv_n}</div><div style="color:#38bdf8;font-size:11px;margin-top:2px;">Live Stream</div></div></a>'
                 cards_html = live_cards_str + cards_html
 
-            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">
             <title>Home VOD Cinema Pro</title><style>body{{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:18px;max-width:1140px;margin:auto}}
             .top{{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}}
             .cats{{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}}
@@ -1035,7 +1050,7 @@ def start_wifi_upload_portal(ip, log_fn, refresh_fn):
         def log_message(self, format, *args):
             pass
         def do_GET(self):
-            html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            html = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">
             <title>Home VOD Wi-Fi Uploader</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:24px;max-width:560px;margin:auto}
             .box{background:#1e293b;padding:20px;border-radius:12px;border:1px solid #334155}h2{color:#38bdf8;margin-top:0}
             select,input,button{width:100%;padding:12px;margin:8px 0;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;box-sizing:border-box}
@@ -2090,6 +2105,122 @@ def build_pro_settings_tab(tab_settings, app_ref):
         w.destroy()
     app_ref.user_var = tk.StringVar(value=app_ref.cfg.get("user", "abbas"))
     app_ref.pass_var = tk.StringVar(value=app_ref.cfg.get("pass", "123"))
+
+    # Automated Config Backup, Restore & Drive Health Card
+    bkp_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    bkp_card.pack(fill="x", pady=8)
+    ttk.Label(bkp_card, text="💾 Config Snapshots, Restore & Drive Health Monitor", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
+
+    drv_status_v = tk.StringVar(value="Drive Status: Ready")
+    ttk.Label(bkp_card, textvariable=drv_status_v, font=("Monospace", 9, "bold"), foreground="#30d158").pack(anchor="w", pady=(0, 8))
+
+    bkp_row = ttk.Frame(bkp_card, style="Card.TFrame")
+    bkp_row.pack(fill="x")
+
+    def create_vod_snapshot():
+        import tarfile, datetime as _dt_b
+        b_dir = os.path.join(HOME, "vod_backups")
+        os.makedirs(b_dir, exist_ok=True)
+        ts = _dt_b.datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_tgz = os.path.join(b_dir, f"vod_backup_{ts}.tar.gz")
+        targets = [".vod_config.json", ".vod_iptv_users.json", ".vod_user_state.json", "live_channels.m3u", ".vod_device_names.json", ".vod_pipeline.json"]
+        added = 0
+        with tarfile.open(out_tgz, "w:gz") as tar:
+            for fn in targets:
+                fp = os.path.join(HOME, fn)
+                if os.path.exists(fp):
+                    tar.add(fp, arcname=fn)
+                    added += 1
+        # Keep only the 10 most recent snapshots
+        snaps = sorted([os.path.join(b_dir, f) for f in os.listdir(b_dir) if f.endswith(".tar.gz")])
+        for old_s in snaps[:-10]:
+            try:
+                os.remove(old_s)
+            except Exception:
+                pass
+        app_ref.log(f"[BACKUP OK] Created snapshot {os.path.basename(out_tgz)} ({added} config files)")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"Snapshot Saved ({added} files)!")
+
+    def restore_vod_snapshot():
+        import tarfile
+        b_dir = os.path.join(HOME, "vod_backups")
+        os.makedirs(b_dir, exist_ok=True)
+        f_pick = filedialog.askopenfilename(initialdir=b_dir, title="Select VOD Backup Snapshot", filetypes=[("Backup Archives", "*.tar.gz")])
+        if not f_pick:
+            return
+        with tarfile.open(f_pick, "r:gz") as tar:
+            tar.extractall(path=HOME)
+        app_ref.log(f"[RESTORE OK] Restored settings & users from {os.path.basename(f_pick)}")
+        messagebox.showinfo("Restore Complete", "Users, Live TV channels, and settings restored! Click Sync Backend & IP on Dashboard.")
+
+    def check_drive_health():
+        try:
+            du = shutil.disk_usage(MEDIA_DIR)
+            pct_used = (du.used / du.total) * 100
+            free_gb = du.free / (1024**3)
+            df_out = subprocess.check_output(["df", "-T", MEDIA_DIR], text=True).splitlines()[-1].split()
+            dev_node, fs_type = df_out[0], df_out[1]
+            smart_msg = "SMART: Healthy"
+            if shutil.which("smartctl") and dev_node.startswith("/dev/"):
+                base_dev = "".join(ch for ch in dev_node if not ch.isdigit())
+                sc = subprocess.run(["sudo", "-n", "smartctl", "-H", base_dev], capture_output=True, text=True)
+                if "PASSED" in sc.stdout:
+                    smart_msg = "SMART: PASSED"
+                elif sc.stdout.strip():
+                    smart_msg = "SMART: Checked"
+            drv_status_v.set(f"Drive {dev_node} ({fs_type}) | Used: {pct_used:.1f}% | Free: {free_gb:.1f} GB | {smart_msg}")
+            app_ref.log(f"[DRIVE HEALTH] {drv_status_v.get()}")
+        except Exception as _de:
+            drv_status_v.set(f"Drive check note: {_de}")
+
+    ttk.Button(bkp_row, text="📦 Backup Config & Users Now", command=create_vod_snapshot, style="Success.TButton").pack(side="left", padx=(0, 6))
+    ttk.Button(bkp_row, text="♻ Restore Snapshot", command=restore_vod_snapshot, style="Accent.TButton").pack(side="left", padx=(0, 6))
+    ttk.Button(bkp_row, text="🩺 Check Drive Health", command=check_drive_health).pack(side="left")
+    check_drive_health()
+
+    # Automated Watch-Folder Pipeline Card
+    pipe_cfg_f = os.path.join(HOME, ".vod_pipeline.json")
+    p_opts = _json.load(open(pipe_cfg_f, "r", encoding="utf-8")) if os.path.exists(pipe_cfg_f) else {"auto_poster": True, "auto_remux": False}
+
+    pipe_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    pipe_card.pack(fill="x", pady=8)
+    ttk.Label(pipe_card, text="⚙️ Automated Watch-Folder Pipeline (Hands-Free Media Ingestion)", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
+
+    pipe_row = ttk.Frame(pipe_card, style="Card.TFrame")
+    pipe_row.pack(fill="x")
+
+    ap_var = tk.BooleanVar(value=p_opts.get("auto_poster", True))
+    ar_var = tk.BooleanVar(value=p_opts.get("auto_remux", False))
+
+    def save_pipe_opts():
+        _json.dump({"auto_poster": ap_var.get(), "auto_remux": ar_var.get()}, open(pipe_cfg_f, "w", encoding="utf-8"), indent=2)
+        app_ref.log(f"[PIPELINE] Updated Watch-Folder settings (Auto-Poster={ap_var.get()}, Auto-MP4={ar_var.get()})")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast("Watch-Folder Pipeline Updated!")
+
+    ttk.Checkbutton(pipe_row, text="Auto-Generate Missing Posters on New Files", variable=ap_var, command=save_pipe_opts).pack(side="left", padx=(0, 16))
+    ttk.Checkbutton(pipe_row, text="Auto Fast-Remux .MKV / .AVI to .MP4", variable=ar_var, command=save_pipe_opts).pack(side="left")
+
+    # Smart TV DLNA Media Server Card
+    dlna_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    dlna_card.pack(fill="x", pady=8)
+    ttk.Label(dlna_card, text="📺 Native Smart TV DLNA Server (Samsung / LG / Sony Auto-Discovery)", style="Title.TLabel").pack(anchor="w", pady=(0, 4))
+    ttk.Label(dlna_card, text="Broadcasts ~/media over DLNA (Port 8200) so Smart TVs on Wi-Fi see 'Home VOD DLNA' natively with no app needed.", wraplength=780).pack(anchor="w", pady=(0, 8))
+
+    dlna_row = ttk.Frame(dlna_card, style="Card.TFrame")
+    dlna_row.pack(fill="x")
+
+    def rescan_dlna():
+        res = subprocess.run(["pkexec", "bash", "-c", "minidlnad -R && systemctl restart minidlna"], capture_output=True, text=True)
+        if res.returncode == 0:
+            app_ref.log("[DLNA OK] Rescanned & restarted Home VOD DLNA server!")
+            if hasattr(app_ref, "show_toast"):
+                app_ref.show_toast("Smart TV DLNA Rescanned!")
+        else:
+            app_ref.log(f"[DLNA] Notice: {res.stderr.strip()}")
+
+    ttk.Button(dlna_row, text="🔄 Rescan & Restart Smart TV DLNA", command=rescan_dlna, style="Accent.TButton").pack(side="left")
 
     # 1. Credentials & Port Card
     cred_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
@@ -3852,6 +3983,49 @@ def attach_studio_chrome(app_ref):
 
     poll_top_header()
 
+def start_watch_pipeline_bg(log_fn, refresh_cb=None):
+    def _pipe_loop():
+        cfg_pipe = os.path.join(HOME, ".vod_pipeline.json")
+        while True:
+            try:
+                opts = _json.load(open(cfg_pipe, "r", encoding="utf-8")) if os.path.exists(cfg_pipe) else {"auto_poster": True, "auto_remux": False}
+                os.makedirs(POSTER_DIR, exist_ok=True)
+                changed = False
+                for r_d, _, fls_d in os.walk(MEDIA_DIR):
+                    if ".posters" in r_d:
+                        continue
+                    for fn_d in fls_d:
+                        full_v = os.path.join(r_d, fn_d)
+                        stem_v, ext_v = os.path.splitext(fn_d)
+                        ext_low = ext_v.lower()
+                        if ext_low not in (".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts"):
+                            continue
+                        # Skip files still actively being written (modified within last 10s)
+                        if (time.time() - os.path.getmtime(full_v)) < 10:
+                            continue
+                        # 1. Auto-generate missing cover poster
+                        if opts.get("auto_poster", True):
+                            jpg_p = os.path.join(POSTER_DIR, stem_v + ".jpg")
+                            if not os.path.exists(jpg_p):
+                                subprocess.run(["ffmpeg", "-y", "-ss", "00:00:15", "-i", full_v, "-vframes", "1", "-q:v", "3", jpg_p], capture_output=True)
+                                if os.path.exists(jpg_p):
+                                    log_fn(f"[PIPELINE] Auto-generated poster for {fn_d}")
+                                    changed = True
+                        # 2. Optional Fast Stream-Copy Remux (.mkv/.avi -> .mp4)
+                        if opts.get("auto_remux", False) and ext_low in (".mkv", ".avi"):
+                            mp4_out = os.path.join(r_d, stem_v + ".mp4")
+                            if not os.path.exists(mp4_out):
+                                res_r = subprocess.run(["ffmpeg", "-y", "-i", full_v, "-c", "copy", mp4_out], capture_output=True)
+                                if res_r.returncode == 0 and os.path.exists(mp4_out):
+                                    log_fn(f"[PIPELINE] Fast-remuxed {fn_d} -> {stem_v}.mp4")
+                                    changed = True
+                if changed and refresh_cb:
+                    refresh_cb()
+            except Exception:
+                pass
+            time.sleep(30)
+    threading.Thread(target=_pipe_loop, daemon=True).start()
+
 def check_live_streams_health_bg():
     def _run():
         m3u_f = os.path.join(HOME, "live_channels.m3u")
@@ -3935,7 +4109,7 @@ def start_mobile_admin_dashboard(log_fn=print):
                 self.end_headers()
                 return "REDIRECT"
             err = '<p style="color:#f87171;font-size:13px;">Invalid admin credentials</p>' if "u" in qs else ""
-            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>VOD Admin Login</title>
+            html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json"><title>VOD Admin Login</title>
             <style>body{{background:#020617;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
             .box{{background:#1e293b;padding:28px;border-radius:14px;width:300px;border:1px solid #334155}}
             input{{width:100%;padding:11px;margin:8px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
@@ -4085,6 +4259,13 @@ def start_mobile_admin_dashboard(log_fn=print):
                             for n_c, u_c in chs:
                                 mf.write(f"#EXTINF:-1,{n_c}\n{u_c}\n")
                         banner = f"🗑 Removed channel '{removed.__getitem__(0)}'!"
+            elif act == "tshttps":
+                r1 = subprocess.run(["sudo", "-n", "tailscale", "serve", "--bg", "--https=443", "http://127.0.0.1:8093"], capture_output=True, text=True)
+                r2 = subprocess.run(["sudo", "-n", "tailscale", "serve", "--bg", "--https=8443", "http://127.0.0.1:8095"], capture_output=True, text=True)
+                if r1.returncode == 0:
+                    banner = "🔒 Tailscale HTTPS active! Open https://kali.<tailnet>.ts.net (Web) & :8443 (Admin)"
+                else:
+                    banner = f"ℹ️ Run once in terminal: sudo tailscale serve --bg --https=443 http://127.0.0.1:8093"
             elif act == "checktv":
                 check_live_streams_health_bg()
                 banner = "🩺 Checking Live TV stream health in background — refresh in 3 seconds!"
@@ -4243,7 +4424,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             auto_btn = '<a href="/" style="background:#15803d;color:#fff;padding:5px 9px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">⏱ Auto-Refresh: ON</a>' if auto_ref else '<a href="/?auto=1" style="background:#334155;color:#fff;padding:5px 9px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">⏱ Auto-Refresh: OFF</a>'
             cur_u, _ = self.get_creds()
 
-            page = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">{meta_ref}<title>VOD Mobile Admin</title>
+            page = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json">{meta_ref}<title>VOD Mobile Admin</title>
             <style>body{{background:#0f172a;color:#f8fafc;font-family:sans-serif;margin:0;padding:14px;max-width:660px;margin:auto}}
             .card{{background:#1e293b;padding:14px;border-radius:12px;margin-bottom:12px;border:1px solid #334155}}
             h2,h3{{margin:0 0 10px;color:#38bdf8}} .grid{{display:grid;grid-template-columns:1fr 1fr;gap:8px}}

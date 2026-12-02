@@ -1,15 +1,22 @@
-# Linux Home VOD & IPTV Server Manager
+# Linux Home VOD & IPTV Studio
 
-A lightweight Linux Video-on-Demand (VOD) and IPTV streaming suite powered by **Nginx** and a custom **Python Xtream Codes API + Tkinter GUI Control Panel**.
+A self-hosted Linux media server, Xtream Codes IPTV backend, Netflix-style web player, mobile remote admin panel, and iPadOS-inspired desktop control studio.
 
-## Features
-- **Xtream Codes API & M3U Server:** Serves Movies, TV Series (with seasons/episodes), and custom Live TV channels to IPTV apps (TiviMate, IPTV Smarters, XCIPTV, VLC).
-- **GUI Control Panel (`vod_manager.py`):** Manage Nginx and Xtream services, generate video thumbnails (`ffmpeg`), batch-convert videos to MP4, and attach `.srt` subtitles.
-- **Cinema Pro Web Player & Wi-Fi Uploader:** Built-in HTML5 browser player (port `8093`) with auto-resume memory and a mobile drag-and-drop upload portal (port `8094`).
-- **URL Downloader (`yt-dlp`):** Download web videos and playlists directly into your VOD categories with live progress tracking.
+## Key Features
+* **Xtream Codes API & Live TV Relay (`:8080` + Nginx `:80`):** Works with TiviMate, IPTV Smarters, XCIPTV, Kodi, and VLC, with `ffmpeg` MPEG-TS relaying for `.m3u8` live channels over both Wi-Fi and Tailscale VPN.
+* **Cinema Pro Web Player (`:8093`):** Installable PWA web app with cover-art grid, `hls.js` live TV streaming, cross-device watch progress/favorites sync, and automatic `.srt` to WebVTT subtitles.
+* **Pro Mobile Admin Control Panel (`:8095`):** Admin-locked mobile dashboard for remote `yt-dlp` downloads, phone camera-roll uploads, live TV channel editing, stream health monitoring, and device kick/block controls.
+* **Multi-User Roles & Permissions:** Supports unlimited IPTV-only viewer accounts with optional expiration dates (`YYYY-MM-DD`), folder restrictions, and one-click QR invites.
+* **iPadOS Desktop Studio (`vod_manager.py`):** Single-pane segmented navigation with live KPI widget tiles, Apple TV-style poster wall, Smart TV DLNA (`minidlna`), automated watch-folder poster/remux pipeline, and snapshot backups.
 
-## Quick Start
+## Documentation Guides
+* [Dashboard Tab Guide](DASHBOARD_GUIDE.md)
+* [Media Library Tab Guide](MEDIA_LIBRARY_GUIDE.md)
+* [URL Downloader Tab Guide](URL_DOWNLOADER_GUIDE.md)
+* [Active Devices Tab Guide](ACTIVE_DEVICES_GUIDE.md)
+* [Settings & Boot Tab Guide](SETTINGS_BOOT_GUIDE.md)
+
+## Quick Install on Any Fresh Linux / Debian / Ubuntu / Kali System
 ```bash
-sudo apt update && sudo apt install nginx python3-tk python3-qrcode python3-pil python3-pil.imagetk ffmpeg yt-dlp -y
-python3 vod_manager.py
+chmod +x install.sh && ./install.sh
 ```
