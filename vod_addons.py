@@ -11,11 +11,20 @@ HOME = os.path.expanduser("~")
 
 
 def kick_client_ip(kip):
-    if not kip or not re.match(r"^[0-9a-fA-F.:]+$", kip):
+    if not kip or not re.match(r"^[0-9a-fA-F.:]+$", kip) or kip.startswith("127."):
         return False
-    # 1. Drop established TCP sockets via sudo -n ss -K (works for root & passwordless sudo)
-    subprocess.run(["sudo", "-n", "ss", "-K", "dst", kip], capture_output=True)
-    subprocess.run(["ss", "-K", "dst", kip], capture_output=True)
+    # 1. Drop established IPv4 & IPv4-mapped IPv6 sockets on ports 80, 8080, 8093 + temporary 30s iptables drop so HTML5 video Range retries stop
+    k_cmd = (
+        f"for pt in 80 8080 8093; do "
+        f"ss -K dst {kip} sport = :$pt 2>/dev/null; "
+        f"ss -K dst '[::ffff:{kip}]' sport = :$pt 2>/dev/null; "
+        f"done; "
+        f"if command -v iptables >/dev/null 2>&1; then "
+        f"iptables -I INPUT 1 -s {kip} -p tcp -m multiport --dports 80,8080,8093 -j REJECT --reject-with tcp-reset 2>/dev/null; "
+        f"(sleep 30 && iptables -D INPUT -s {kip} -p tcp -m multiport --dports 80,8080,8093 -j REJECT --reject-with tcp-reset 2>/dev/null) & "
+        f"fi"
+    )
+    subprocess.Popen(["sudo", "-n", "bash", "-c", k_cmd], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # 2. Evict IP from active viewer slots & live watching tracker
     for fn_name in (".vod_active_sessions.json", ".vod_live_watching.json"):
         fp = os.path.join(HOME, fn_name)
@@ -2300,14 +2309,10 @@ def build_pro_clients_tab(tab_clients, log_fn):
         name = str(ctree.item(sel)["values"].__getitem__(2))
         if ip.startswith("127."):
             return
-        if messagebox.askyesno("Kick Active Stream", f"Disconnect active video stream for {name} ({ip})?\n\n(They can reconnect anytime—this does not ban their IP.)"):
-            cmd = f"ss -K dst {ip} sport = :80; ss -K dst {ip} sport = :8080; ss -K dst {ip} sport = :8093"
-            res = subprocess.run(["pkexec", "bash", "-c", cmd], capture_output=True, text=True)
-            if res.returncode == 0:
-                log_fn(f"[KICK] Terminated active stream socket(s) for {name} ({ip}).")
+        if messagebox.askyesno("Kick Active Stream", f"Disconnect active video stream for {name} ({ip}) for 30 seconds?"):
+            if kick_client_ip(ip):
+                log_fn(f"[KICK] Terminated active stream & blocked reconnects for 30s: {name} ({ip}).")
                 tab_clients.after(600, refresh_devices)
-            else:
-                log_fn(f"[KICK] Notice: {res.stderr.strip() or 'Stream already closed'}")
 
     def inspect_selected_device(event=None):
         if event:
