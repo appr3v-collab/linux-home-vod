@@ -99,6 +99,23 @@ def load_live_streams():
                     l_idx += 1
     return streams
 
+def get_user_record(u_in, p_in):
+    if u_in == USERNAME and p_in == PASSWORD:
+        return {"user": USERNAME, "pass": PASSWORD, "allowed": "", "max_conn": 0}
+    uf = os.path.expanduser("~/.vod_iptv_users.json")
+    if os.path.exists(uf):
+        try:
+            today_s = datetime.date.today().isoformat()
+            for acc in json.load(open(uf, "r", encoding="utf-8")):
+                if acc.get("user") == u_in and acc.get("pass") == p_in:
+                    exp_s = acc.get("expires", "").strip()
+                    if exp_s and exp_s < today_s:
+                        return None
+                    return acc
+        except Exception:
+            pass
+    return None
+
 class XtreamHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
@@ -229,9 +246,10 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
         elif action == "get_live_streams":
             resp = live_streams
         else:
+            _max_c_s = "99" if int(u_rec.get("max_conn", 2)) == 0 else str(u_rec.get("max_conn", 2))
             resp = {
-                "user_info": {"username": USERNAME, "password": PASSWORD, "auth": 1, "status": "Active",
-                              "exp_date": "1999999999", "is_trial": "0", "active_cons": "0", "max_connections": "10"},
+                "user_info": {"username": u_req_q, "password": p_req_q, "auth": 1 if u_rec else 0, "status": "Active" if u_rec else "Disabled",
+                              "exp_date": "1999999999", "is_trial": "0", "active_cons": "0", "max_connections": _max_c_s},
                 "server_info": {"url": host_ip, "port": str(PORT), "https_port": "443", "server_protocol": "http",
                                 "rtmp_port": "1935", "timezone": "UTC", "timestamp_now": 1700000000}
             }
