@@ -82,3 +82,9 @@ Ensures your server survives reboots and runs 24/7 in the background:
 | Button | What It Does |
 | :--- | :--- |
 | **📌 Lock Current IP as Permanent Static IP** | Configures NetworkManager so your Linux machine always keeps its current LAN IP (`192.168.3.38`) after router or PC reboots. |
+
+---
+
+## 9. 🛡️ Security Audit & Active User Sessions Manager
+* **Live Security & Session Telemetry:** Shows the count of currently locked-out IPs (`~/.vod_security.json`) and occupied simultaneous viewer slots (`~/.vod_active_sessions.json`).
+* **1-Click Recovery Controls:** Includes **↻ Refresh Status**, **🔓 Unlock All Banned IPs**, **♻ Reset Active Device Slots**, and **📜 View Security Log** (`~/vod_security.log`).

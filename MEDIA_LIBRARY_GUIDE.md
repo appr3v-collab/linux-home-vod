@@ -67,3 +67,8 @@ Located at the very top of the Media Library tab for visual cover-art browsing:
 ### B. Right Pane — Live Cover & Info Card (`preview_card`)
 * **Cover Artwork Preview (`160×225`):** Automatically renders the selected title's `.jpg` poster whenever you click a row in the table.
 * **File Metadata Summary:** Displays the formatted filename, exact file size (`MB`/`GB`), and whether an `.srt` subtitle track is attached.
+
+---
+
+## 7. 🌟 TMDB Rich Metadata & Arabic/English Synopsis Fetcher
+* **1-Click TMDB Metadata & Official Posters:** Click **🌟 TMDB Info** in **Media Library Studio** (with `"tmdb_api_key"` set in `~/.vod_config.json`) to fetch official cover art (`~/media/.posters/`) plus Arabic/English plot overviews, release years, and ratings (`~/.vod_tmdb_meta.json`), which appear automatically beneath the video player in **Cinema Pro Web Player (`:8093`)**.

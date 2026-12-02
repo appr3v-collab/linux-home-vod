@@ -92,3 +92,9 @@ Creates and manages family/guest viewer logins (`~/.vod_iptv_users.json`) that c
 ## 10. 🔐 System Admin Credentials & 📜 Live Logs Cards
 * **💾 Save Password & Restart API:** Updates the master System Admin username/password in `~/.vod_config.json` and restarts `xtream_server.py`.
 * **📜 Live Server & Download Logs:** Displays the latest combined output from `~/xtream.log` and `/tmp/vod_web_dl.log`.
+
+---
+
+## 11. 📺 Smart TV DLNA Folders & Security Quick-Actions
+* **Remote Smart TV DLNA Folder Selector:** Check or uncheck which folders (`Movies`, `Movies/Kids`, `Series`, etc.) are broadcast over DLNA (`:8200`) and tap **💾 Apply & Rescan Smart TV DLNA** from your phone.
+* **🛡️ Unlock Banned IPs & Reset Device Slots:** Clears any brute-force IP lockouts and resets occupied viewer device slots remotely.

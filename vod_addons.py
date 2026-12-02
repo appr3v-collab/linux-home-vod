@@ -8,6 +8,67 @@ from PIL import ImageTk
 
 HOME = os.path.expanduser("~")
 
+def fetch_tmdb_metadata(log_fn=print, done_cb=None):
+    def _worker():
+        cfg_f = os.path.join(HOME, ".vod_config.json")
+        meta_f = os.path.join(HOME, ".vod_tmdb_meta.json")
+        try:
+            cfg = _json.load(open(cfg_f, "r", encoding="utf-8")) if os.path.exists(cfg_f) else {}
+        except Exception:
+            cfg = {}
+        api_key = cfg.get("tmdb_api_key", "").strip()
+        if not api_key:
+            log_fn("[TMDB] Add your free TMDB API key in ~/.vod_config.json ('tmdb_api_key') to fetch rich metadata.")
+            return
+        try:
+            meta_db = _json.load(open(meta_f, "r", encoding="utf-8")) if os.path.exists(meta_f) else {}
+        except Exception:
+            meta_db = {}
+        os.makedirs(POSTER_DIR, exist_ok=True)
+        updated = 0
+        for r_d, _, fls in os.walk(MEDIA_DIR):
+            if ".posters" in r_d:
+                continue
+            for fn in fls:
+                if not fn.lower().endswith(VALID_EXTS):
+                    continue
+                rel_p = os.path.relpath(os.path.join(r_d, fn), MEDIA_DIR)
+                if rel_p in meta_db:
+                    continue
+                raw_name = os.path.splitext(fn)[0]
+                clean_q = re.sub(r"[\.\_\-\(\)\[\]]+", " ", raw_name)
+                clean_q = re.sub(r"(1080p|720p|480p|2160p|4k|web-dl|webrip|bluray|hdtv|x264|x265|hevc|aac|s\d+e\d+).*", "", clean_q, flags=re.I).strip()
+                if not clean_q:
+                    continue
+                for lang_try in ("ar-SA", "en-US"):
+                    try:
+                        q_url = f"https://themoviedb.org{urllib.parse.quote(api_key)}&language={lang_try}&query={urllib.parse.quote(clean_q)}"
+                        res_j = _json.loads(urllib.request.urlopen(q_url, timeout=8).read().decode("utf-8"))
+                        hits = [x for x in res_j.get("results", []) if x.get("media_type") in ("movie", "tv")]
+                        if hits:
+                            top = hits[0]
+                            ov = top.get("overview", "").strip()
+                            if not ov and lang_try == "ar-SA":
+                                continue
+                            title_m = top.get("title") or top.get("name") or clean_q
+                            yr = (top.get("release_date") or top.get("first_air_date") or "")[:4]
+                            vote = round(float(top.get("vote_average") or 0), 1)
+                            p_path = top.get("poster_path", "")
+                            if p_path:
+                                h_jpg = os.path.join(POSTER_DIR, hashlib.md5(rel_p.encode("utf-8")).hexdigest() + ".jpg")
+                                urllib.request.urlretrieve(f"https://tmdb.org{p_path}", h_jpg)
+                            meta_db[rel_p] = {"title": title_m, "year": yr, "rating": vote, "overview": ov}
+                            updated += 1
+                            break
+                    except Exception:
+                        pass
+        _json.dump(meta_db, open(meta_f, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+        log_fn(f"[TMDB OK] Fetched rich metadata & posters for {updated} title(s)!")
+        if done_cb:
+            done_cb()
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def check_login_guard(ip_addr, svc_name, username="", success=None):
     sec_f = os.path.join(HOME, ".vod_security.json")
     log_f = os.path.join(HOME, "vod_security.log")
@@ -734,7 +795,7 @@ def start_pro_cinema_player(ip, log_fn):
             if u_try == u_ok and p_try == p_ok:
                 _save_web_ip_user(u_ok)
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"vod_sess={tok_admin}; Path=/; Max-Age=2592000; SameSite=Lax")
+                self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000; SameSite=Lax")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return "REDIRECT"
@@ -2391,6 +2452,73 @@ def build_pro_settings_tab(tab_settings, app_ref):
     ttk.Checkbutton(pipe_row, text="Auto-Generate Missing Posters on New Files", variable=ap_var, command=save_pipe_opts).pack(side="left", padx=(0, 16))
     ttk.Checkbutton(pipe_row, text="Auto Fast-Remux .MKV / .AVI to .MP4", variable=ar_var, command=save_pipe_opts).pack(side="left")
 
+    # Security Audit & Active User Sessions Card
+    sec_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    sec_card.pack(fill="x", pady=8)
+    ttk.Label(sec_card, text="🛡️ Security Audit & Active User Sessions", style="Title.TLabel").pack(anchor="w", pady=(0, 4))
+
+    sec_status_var = tk.StringVar(value="Checking security & active user sessions...")
+    ttk.Label(sec_card, textvariable=sec_status_var, foreground="#93c5fd").pack(anchor="w", pady=(0, 6))
+
+    def refresh_sec_audit():
+        sec_f = os.path.join(HOME, ".vod_security.json")
+        sess_f = os.path.join(HOME, ".vod_active_sessions.json")
+        now_t = time.time()
+        banned_cnt = 0
+        try:
+            s_d = _json.load(open(sec_f, "r", encoding="utf-8")) if os.path.exists(sec_f) else {}
+            banned_cnt = sum(1 for v in s_d.values() if v.get("ban_until", 0) > now_t)
+        except Exception:
+            pass
+        active_users = []
+        try:
+            u_d = _json.load(open(sess_f, "r", encoding="utf-8")) if os.path.exists(sess_f) else {}
+            for uname, umap in u_d.items():
+                live_ips = [ip for ip, ts in umap.items() if (now_t - ts) < 120]
+                if live_ips:
+                    active_users.append(f"{uname} ({len(live_ips)})")
+        except Exception:
+            pass
+        u_str = ", ".join(active_users) if active_users else "None"
+        sec_status_var.set(f"Locked-Out IPs: {banned_cnt}   |   Active Viewer Slots: {u_str}")
+
+    refresh_sec_audit()
+
+    sec_row = ttk.Frame(sec_card, style="Card.TFrame")
+    sec_row.pack(fill="x")
+
+    def unlock_all_bans():
+        sec_f = os.path.join(HOME, ".vod_security.json")
+        _json.dump({}, open(sec_f, "w", encoding="utf-8"))
+        refresh_sec_audit()
+        app_ref.log("[SEC OK] Unlocked all banned IPs in ~/.vod_security.json")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast("All IP lockouts cleared!")
+
+    def clear_active_slots():
+        sess_f = os.path.join(HOME, ".vod_active_sessions.json")
+        _json.dump({}, open(sess_f, "w", encoding="utf-8"))
+        refresh_sec_audit()
+        app_ref.log("[SEC OK] Reset all active user device slots!")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast("Active device slots reset!")
+
+    def view_sec_log():
+        log_f = os.path.join(HOME, "vod_security.log")
+        txt = open(log_f, "r", encoding="utf-8").read()[-4000:] if os.path.exists(log_f) else "No failed logins or lockouts recorded yet."
+        win = tk.Toplevel(tab_settings)
+        win.title("Security Audit Log")
+        win.geometry("640x360")
+        tbox = tk.Text(win, bg="#0f172a", fg="#e2e8f0", font=("Monospace", 9))
+        tbox.pack(fill="both", expand=True, padx=8, pady=8)
+        tbox.insert("1.0", txt)
+        tbox.config(state="disabled")
+
+    ttk.Button(sec_row, text="↻ Refresh Status", command=refresh_sec_audit).pack(side="left", padx=(0, 6))
+    ttk.Button(sec_row, text="🔓 Unlock All Banned IPs", command=unlock_all_bans).pack(side="left", padx=(0, 6))
+    ttk.Button(sec_row, text="♻ Reset Active Device Slots", command=clear_active_slots).pack(side="left", padx=(0, 6))
+    ttk.Button(sec_row, text="📜 View Security Log", command=view_sec_log).pack(side="left")
+
     # Smart TV DLNA Media Server Card
     dlna_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     dlna_card.pack(fill="x", pady=8)
@@ -3669,6 +3797,7 @@ def build_pro_media_tab(tab_media, app_ref):
             ("🖼 Set Poster", set_pro_poster, "TButton"),
             ("🎞 Auto Posters", auto_generate_posters, "Accent.TButton"),
             ("🌐 Online Posters", lambda: fetch_online_posters(app_ref.log, populate_pro_media), "Accent.TButton"),
+            ("🌟 TMDB Info", lambda: fetch_tmdb_metadata(app_ref.log, lambda: tab_media.after(0, populate_pro_media)), "Accent.TButton"),
             ("💬 Add .SRT", attach_pro_srt, "TButton"),
             ("🌐 Fetch Subs", fetch_online_subtitles, "Accent.TButton"),
             ("🧹 Clean Posters", lambda: clean_orphan_posters(app_ref.log, populate_pro_media), "TButton"),
@@ -4523,6 +4652,18 @@ def start_mobile_admin_dashboard(log_fn=print):
             elif act == "checktv":
                 check_live_streams_health_bg()
                 banner = "🩺 Checking Live TV stream health in background — refresh in 3 seconds!"
+            elif act == "dlna_save":
+                chosen_d = qs.get("dlna_f", [])
+                if chosen_d:
+                    _json.dump(chosen_d, open(os.path.join(HOME, ".vod_dlna_folders.json"), "w", encoding="utf-8"), indent=2)
+                    l_conf = [f"media_dir=V,{os.path.join(MEDIA_DIR, rp)}" for rp in chosen_d] + ["friendly_name=Home VOD DLNA", "inotify=yes", "port=8200"]
+                    open("/tmp/minidlna_vod.conf", "w", encoding="utf-8").write("\n".join(l_conf) + "\n")
+                    r_d = subprocess.run(["sudo", "-n", "bash", "-c", "mv /tmp/minidlna_vod.conf /etc/minidlna.conf && minidlnad -R && systemctl restart minidlna"], capture_output=True, text=True)
+                    banner = f"📺 Smart TV DLNA updated ({len(chosen_d)} folders)!" if r_d.returncode == 0 else f"💾 Saved DLNA folders ({', '.join(chosen_d)}). Run DLNA rescan on desktop if sudo prompts."
+            elif act == "sec_clear":
+                _json.dump({}, open(os.path.join(HOME, ".vod_security.json"), "w", encoding="utf-8"))
+                _json.dump({}, open(os.path.join(HOME, ".vod_active_sessions.json"), "w", encoding="utf-8"))
+                banner = "🛡️ Unlocked all banned IPs and reset active user device slots!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -4704,7 +4845,15 @@ def start_mobile_admin_dashboard(log_fn=print):
             <a class="btn grn" href="http://{host_only}:8093">🍿 Open Web Player</a>
             </div></div>
 
-            <div class="card"><h3>📱 Active Connected Devices ({len(devs)})</h3>{dev_html}</div>
+            <div class="card"><h3>📱 Active Connected Devices ({len(devs)})</h3>{dev_html}
+            <div style="margin-top:8px;"><a class="btn gry" style="display:block;font-size:12px;" href="/?act=sec_clear">🛡️ Unlock Banned IPs & Reset Device Slots</a></div></div>
+
+            <div class="card"><h3>📺 Smart TV DLNA Folders (Port 8200)</h3>
+            <form method="GET" action="/"><input type="hidden" name="act" value="dlna_save">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            {"".join([f'<label style="background:#0f172a;border:1px solid #334155;padding:5px 9px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:5px;"><input type="checkbox" name="dlna_f" value="{rf}" style="width:auto;margin:0;" {"checked" if rf in (_json.load(open(os.path.join(HOME, ".vod_dlna_folders.json"))) if os.path.exists(os.path.join(HOME, ".vod_dlna_folders.json")) else ["Movies", "Series"]) else ""}> {rf}</label>' for rf in ([b for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b))] + [f"{b}/{s}" for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b)) for s in sorted(os.listdir(os.path.join(MEDIA_DIR, b))) if not s.startswith(".") and os.path.isdir(os.path.join(MEDIA_DIR, b, s))])])}
+            </div>
+            <button type="submit" style="width:100%;background:#15803d;">💾 Apply & Rescan Smart TV DLNA</button></form></div>
 
             <div class="card"><h3>⬇ Remote URL Downloader</h3><form method="GET" action="/">
             <input type="hidden" name="act" value="dl">
