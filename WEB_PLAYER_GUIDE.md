@@ -1,0 +1,38 @@
+# Linux Home VOD & IPTV Studio — Cinema Pro Web Player Guide (`:8093`)
+
+This guide describes every feature, navigation bar control, player mode, and sync capability inside the **Cinema Pro Web Player** (`http://<IP>:8093`, or `https://<tailnet-host>`).
+
+---
+
+## 1. Login & Progressive Web App (PWA) Home-Screen Installation
+* **Unified Multi-User Login:** Both **System Admin** (`~/.vod_config.json`) and **IPTV-Only Viewer Accounts** (`~/.vod_iptv_users.json`) can sign in using their username and password (`?u=...&p=...`), with automatic enforcement of account expiration dates (`YYYY-MM-DD`) and folder permissions.
+* **Install as Standalone Mobile / Tablet App:** Includes a full PWA manifest (`/manifest.json`) and mobile app metadata—open in **Chrome** (Android) or **Safari** (iOS/iPadOS) and tap **Add to Home Screen** to launch Cinema Pro as a full-screen standalone app with no browser address bar.
+
+---
+
+## 2. Sticky Top Navigation Bar
+
+| Control | What It Does |
+| :--- | :--- |
+| **Search Titles Box** | Filters all Live TV channels, movies, and series episodes in real time as you type. |
+| **👤 `<username>` Pill Badge** | Displays the currently signed-in account name (`abbas`, `m3`, `iptv`, etc.) so you always know which profile's watch progress and favorites are active. |
+| **Logout Button** | Clears your session cookie (`vod_sess`) with `no-store` cache headers and returns immediately to the sign-in screen so another user can log in from the same browser. |
+
+---
+
+## 3. Category Filter Pills & Continue Watching Row
+* **Category Filter Pills (`All`, `Live TV`, `Favorites`, plus Library Folders):** One-tap filtering across **Live TV** channels, saved **❤️ Favorites**, and any permitted folders (`Movies`, `Movies/Kids`, `Movies/Arabic`, `Series`, etc.).
+* **▶ Continue Watching Row:** Automatically appears whenever you have partially watched videos, displaying resume cards with progress bars synced to your user profile.
+
+---
+
+## 4. Built-In VOD & HLS Live TV Players
+
+### A. On-Demand Video Player (`/?play=<file>`)
+* **HTML5 Adaptive Player with `.SRT` Subtitles:** Streams `.mp4`, `.mkv`, `.webm`, and `.mov` files directly over Nginx (`:80`) and automatically converts matching `.srt` subtitle files (UTF-8 and Windows-1256 Arabic) into WebVTT (`/sub.vtt`).
+* **Cross-Device Watch Progress & Favorites (`/api/sync`):** Saves playback resume timestamps and **❤️ Favorite** toggles per logged-in user in `~/.vod_user_state.json` so you can pause on your phone and resume on your tablet or PC.
+* **📱 Open in VLC:** One-tap external launch link (`vlc://...`) for hardware-accelerated playback of high-bitrate `.mkv` files.
+
+### B. Live TV HLS Player (`/?live=<index>`)
+* **Built-In `hls.js` Stream Player:** Plays `.m3u8` Live TV channels directly inside desktop and mobile browsers without requiring an external IPTV app.
+* **Live Presence Heartbeat (`/api/live_ping`):** Sends a lightweight 15-second heartbeat while watching or browsing Live TV so the **Active Devices** monitor on your server always shows your device as **🟢 LIVE** along with the active channel name.
