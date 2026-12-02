@@ -18,7 +18,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         open(os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.mp4"), "wb").write(b"00")
         open(os.path.join(vod_addons.MEDIA_DIR, "Series", "RestrictedShow.mp4"), "wb").write(b"00")
 
-        json.dump({"user": "admin", "pass": "secret123"}, open(os.path.join(self.tmp.name, ".vod_config.json"), "w"))
+        open(os.path.join(self.tmp.name, "xtream_server.py"), "w").write("USERNAME = \"admin\"\nPASSWORD = \"secret123\"\n")
         json.dump([
             {"user": "one_dev", "pass": "123", "allowed": "Movies", "max_conn": 1},
             {"user": "unlim_dev", "pass": "123", "allowed": "", "max_conn": 0},
