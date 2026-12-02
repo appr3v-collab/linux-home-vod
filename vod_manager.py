@@ -151,35 +151,62 @@ class VODControlPanel:
 
         ctrl_card = ttk.Frame(self.tab_dash, style="Card.TFrame", padding=12)
         ctrl_card.pack(fill="x", pady=6)
-        ttk.Label(ctrl_card, text="Service, Media & Maintenance Controls", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
 
-        groups = [
-            ("⚡ Server & Network Control", [
-                ("▶ Start / Restart All", self.start_all, "Success.TButton"),
-                ("⏹ Stop Xtream API", self.stop_xtream, "Danger.TButton"),
-                ("🔄 Sync Backend & IP", self.sync_ip, "Accent.TButton"),
-                ("🩺 Run Health Check", self.health_check, "TButton"),
-                ("🔌 Change API Port", self.prompt_change_port, "TButton"),
-                ("🛡 Open Firewall Ports", lambda: vod_addons.open_firewall_ports(self.log), "TButton"),
-            ]),
-            ("🎬 Media, Posters & File Sharing", [
-                ("🖼 Auto-Thumbnails", self.generate_thumbnails, "Accent.TButton"),
-                ("🎬 Convert File to MP4", self.convert_video_dialog, "TButton"),
-                ("🌍 Start Web Player", lambda: vod_addons.start_pro_cinema_player(self.ip_var.get(), self.log), "Success.TButton"),
-                ("📤 Wi-Fi Uploader", lambda: vod_addons.start_wifi_upload_portal(self.ip_var.get(), self.log, lambda: self.root.after(0, self.populate_media_tree)), "Accent.TButton"),
-                ("🔒 Fix Permissions (403)", self.fix_permissions, "TButton"),
-                ("📊 Library Stats", lambda: vod_addons.show_library_stats(self.log), "TButton"),
-                ("🖧 Enable Wi-Fi Share", lambda: vod_addons.setup_samba_share(self.log), "TButton"),
-                ("📂 Open Media Folder", self.open_media_folder, "TButton"),
-            ]),
-            ("📺 Live TV & EPG Program Guide", [
-                ("📡 Live TV Channels", lambda: vod_addons.open_live_channels_editor(self.root, self.log), "Accent.TButton"),
+        ctrl_hdr = ttk.Frame(ctrl_card, style="Card.TFrame")
+        ctrl_hdr.pack(fill="x", pady=(0, 8))
+        ttk.Label(ctrl_hdr, text="⚡ Quick Daily Actions", style="Title.TLabel").pack(side="left")
+
+        primary_btns = [
+            ("▶ Start / Restart All", self.start_all, "Success.TButton"),
+            ("⏹ Stop Xtream API", self.stop_xtream, "Danger.TButton"),
+            ("🔄 Sync Backend & IP", self.sync_ip, "Accent.TButton"),
+            ("🌍 Start Web Player", lambda: vod_addons.start_pro_cinema_player(self.ip_var.get(), self.log), "Success.TButton"),
+            ("🖼 Auto-Thumbnails", self.generate_thumbnails, "Accent.TButton"),
+            ("📡 Live TV Channels", lambda: vod_addons.open_live_channels_editor(self.root, self.log), "Accent.TButton"),
+            ("📤 Wi-Fi Uploader", lambda: vod_addons.start_wifi_upload_portal(self.ip_var.get(), self.log, lambda: self.root.after(0, self.populate_media_tree)), "TButton"),
+            ("📂 Open Media Folder", self.open_media_folder, "TButton"),
+        ]
+
+        prim_grid = ttk.Frame(ctrl_card, style="Card.TFrame")
+        prim_grid.pack(fill="x")
+        for idx_p, (p_lbl, p_cmd, p_sty) in enumerate(primary_btns):
+            ttk.Button(prim_grid, text=p_lbl, command=p_cmd, width=20, style=p_sty).grid(row=idx_p // 4, column=idx_p % 4, padx=3, pady=3, sticky="ew")
+        for c_i in range(4):
+            prim_grid.columnconfigure(c_i, weight=1)
+
+        adv_drawer = ttk.Frame(ctrl_card, style="Card.TFrame")
+        adv_open = {"on": False}
+
+        def toggle_adv_drawer():
+            if adv_open["on"]:
+                adv_drawer.pack_forget()
+                adv_open["on"] = False
+                adv_btn.configure(text="▾ Advanced Tools, EPG & Diagnostics (17)")
+            else:
+                adv_drawer.pack(fill="x", pady=(8, 0))
+                adv_open["on"] = True
+                adv_btn.configure(text="▴ Hide Advanced Tools")
+
+        adv_btn = ttk.Button(ctrl_hdr, text="▾ Advanced Tools, EPG & Diagnostics (17)", command=toggle_adv_drawer)
+        adv_btn.pack(side="right")
+
+        adv_groups = [
+            ("📺 EPG & Stream Tools", [
                 ("📶 Test Live Streams", lambda: vod_addons.test_live_channels(self.log), "TButton"),
                 ("📅 Generate EPG", lambda: vod_addons.generate_xmltv_epg(self.log), "TButton"),
                 ("📝 Edit EPG Guide", lambda: vod_addons.open_epg_schedule_editor(self.root, self.log), "TButton"),
                 ("📋 Copy EPG URL", self.copy_epg_url, "TButton"),
             ]),
-            ("🛠 System Diagnostics & Utilities", [
+            ("🎬 Media & Network", [
+                ("🎬 Convert File to MP4", self.convert_video_dialog, "TButton"),
+                ("🔒 Fix Permissions (403)", self.fix_permissions, "TButton"),
+                ("📊 Library Stats", lambda: vod_addons.show_library_stats(self.log), "TButton"),
+                ("🖧 Enable Wi-Fi Share", lambda: vod_addons.setup_samba_share(self.log), "TButton"),
+            ]),
+            ("🛠 Diagnostics & System", [
+                ("🩺 Run Health Check", self.health_check, "TButton"),
+                ("🔌 Change API Port", self.prompt_change_port, "TButton"),
+                ("🛡 Open Firewall Ports", lambda: vod_addons.open_firewall_ports(self.log), "TButton"),
                 ("⚡ Speed Benchmark", lambda: vod_addons.run_speed_benchmark(self.ip_var.get(), self.log), "TButton"),
                 ("📄 Export Diagnostics", lambda: vod_addons.export_diagnostics_report(self.ip_var.get(), self.log), "TButton"),
                 ("🧽 Purge Logs", lambda: vod_addons.purge_server_logs(self.log), "TButton"),
@@ -189,18 +216,16 @@ class VODControlPanel:
             ]),
         ]
 
-        for grp_title, items in groups:
-            grp_box = ttk.Frame(ctrl_card, style="Card.TFrame")
+        for grp_title, items in adv_groups:
+            grp_box = ttk.Frame(adv_drawer, style="Card.TFrame")
             grp_box.pack(fill="x", pady=(4, 4))
-            ttk.Label(grp_box, text=grp_title, font=("Sans", 8, "bold"), foreground="#93c5fd").pack(anchor="w", pady=(0, 3))
+            ttk.Label(grp_box, text=grp_title, font=("DejaVu Sans", 8, "bold"), foreground="#93c5fd").pack(anchor="w", pady=(0, 3))
             btn_row_g = ttk.Frame(grp_box, style="Card.TFrame")
-            btn_row_g.pack(anchor="w")
+            btn_row_g.pack(fill="x")
             for idx_b, (b_lbl, b_cmd, b_sty) in enumerate(items):
-                ttk.Button(btn_row_g, text=b_lbl, command=b_cmd, width=18, style=b_sty).grid(row=idx_b // 4, column=idx_b % 4, padx=2, pady=2)
-
-
-        for col in range(4):
-            ctrl_card.columnconfigure(col, weight=1)
+                ttk.Button(btn_row_g, text=b_lbl, command=b_cmd, width=20, style=b_sty).grid(row=idx_b // 4, column=idx_b % 4, padx=3, pady=2, sticky="ew")
+            for c_i in range(4):
+                btn_row_g.columnconfigure(c_i, weight=1)
 
         log_card = ttk.Frame(self.tab_dash, style="Card.TFrame", padding=12)
         log_card.pack(fill="both", expand=True, pady=(6, 0))

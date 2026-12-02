@@ -3530,7 +3530,291 @@ def attach_studio_chrome(app_ref):
     sz_combo.pack(side="left", padx=(0, 14))
     sz_combo.bind("<<ComboboxSelected>>", apply_studio_font)
 
+    # --- iPadOS Sidebar + Pill Navigation Upgrade ---
+    try:
+        st_ipad = ttk.Style()
+        st_ipad.layout("TNotebook.Tab", [])
+        st_ipad.configure("TNotebook", background="#000000", borderwidth=0, tabmargins=0)
+        st_ipad.configure("TFrame", background="#000000")
+        st_ipad.configure("Card.TFrame", background="#1c1c1e", relief="flat", borderwidth=0)
+        st_ipad.configure("TLabel", background="#1c1c1e", foreground="#f5f5f7", font=("DejaVu Sans", 10))
+        st_ipad.configure("Title.TLabel", background="#1c1c1e", foreground="#0a84ff", font=("DejaVu Sans", 12, "bold"))
+        st_ipad.configure("TButton", background="#2c2c2e", foreground="#ffffff", padding=(12, 8), borderwidth=0, font=("DejaVu Sans", 9, "bold"))
+        st_ipad.map("TButton", background=[("active", "#3a3a3c")])
+        st_ipad.configure("Accent.TButton", background="#0a84ff", foreground="#ffffff", padding=(12, 8), borderwidth=0, font=("DejaVu Sans", 9, "bold"))
+        st_ipad.map("Accent.TButton", background=[("active", "#0071e3")])
+        st_ipad.configure("Success.TButton", background="#30d158", foreground="#000000", padding=(12, 8), borderwidth=0, font=("DejaVu Sans", 9, "bold"))
+        st_ipad.map("Success.TButton", background=[("active", "#28cd41")])
+        st_ipad.configure("Danger.TButton", background="#ff453a", foreground="#ffffff", padding=(12, 8), borderwidth=0, font=("DejaVu Sans", 9, "bold"))
+        st_ipad.map("Danger.TButton", background=[("active", "#ff3b30")])
+        st_ipad.configure("Treeview", background="#1c1c1e", fieldbackground="#1c1c1e", foreground="#f5f5f7", rowheight=32, borderwidth=0, font=("DejaVu Sans", 10))
+        st_ipad.configure("Treeview.Heading", background="#2c2c2e", foreground="#0a84ff", font=("DejaVu Sans", 10, "bold"), padding=(8, 6))
+
+        root.configure(bg="#000000")
+        hdr.configure(bg="#111113", padx=18, pady=10)
+        hdr_row1.configure(bg="#111113")
+        hdr_row2.configure(bg="#111113")
+
+        sidebar = tk.Frame(root, bg="#111113", width=195, padx=12, pady=16)
+        # Single-pane iPadOS layout: keep sidebar hidden so centered Segmented Pill Bar leads
+
+        tk.Label(sidebar, text="Home VOD", bg="#111113", fg="#ffffff", font=("DejaVu Sans", 15, "bold")).pack(anchor="w", padx=8, pady=(0, 2))
+        tk.Label(sidebar, text="iPadOS Studio", bg="#111113", fg="#8e8e93", font=("DejaVu Sans", 9)).pack(anchor="w", padx=8, pady=(0, 16))
+
+        nav_items = [
+            (0, "Dashboard"),
+            (1, "Media Library"),
+            (2, "URL Downloader"),
+            (3, "Active Devices"),
+            (4, "Settings & Boot"),
+        ]
+        nav_btns = []
+
+        def select_ipad_tab(idx_sel):
+            nb.select(idx_sel)
+            for b_i, btn_w in enumerate(nav_btns):
+                if b_i == idx_sel:
+                    btn_w.configure(bg="#0a84ff", fg="#ffffff", activebackground="#0a84ff")
+                else:
+                    btn_w.configure(bg="#111113", fg="#d1d1d6", activebackground="#2c2c2e")
+
+        for idx_n, lbl_n in nav_items:
+            b = tk.Button(
+                sidebar, text=f"  {lbl_n}", anchor="w", relief="flat", bd=0,
+                font=("DejaVu Sans", 10, "bold"), padx=12, pady=10, cursor="hand2",
+                command=lambda i=idx_n: select_ipad_tab(i)
+            )
+            b.pack(fill="x", pady=3)
+            nav_btns.append(b)
+
+        # Hide legacy Tkinter tab strip completely & add iPadOS Segmented Pill Bar
+        try:
+            st_ipad.element_create("Plain.Notebook.tab", "from", "default")
+            st_ipad.layout("TNotebook.Tab", [])
+        except Exception:
+            st_ipad.layout("TNotebook.Tab", [])
+
+        seg_wrap = tk.Frame(root, bg="#000000", pady=8, padx=16)
+        seg_wrap.pack(side="top", fill="x", before=nb)
+
+        seg_pill = tk.Frame(seg_wrap, bg="#1c1c1e", padx=4, pady=4)
+        seg_pill.pack(anchor="center")
+
+        seg_btns = []
+        orig_select = select_ipad_tab
+
+        def select_ipad_tab(idx_sel):
+            orig_select(idx_sel)
+            for s_i, s_btn in enumerate(seg_btns):
+                if s_i == idx_sel:
+                    s_btn.configure(bg="#0a84ff", fg="#ffffff", activebackground="#0a84ff")
+                else:
+                    s_btn.configure(bg="#1c1c1e", fg="#98989d", activebackground="#2c2c2e")
+
+        for idx_n, lbl_n in nav_items:
+            sb = tk.Button(
+                seg_pill, text=lbl_n, relief="flat", bd=0,
+                font=("DejaVu Sans", 9, "bold"), padx=16, pady=6, cursor="hand2",
+                command=lambda i=idx_n: select_ipad_tab(i)
+            )
+            sb.pack(side="left", padx=2)
+            seg_btns.append(sb)
+
+        # 3. Apple TV-Style Poster Wall Toggle inside Media Library Studio
+        media_tab = app_ref.tab_media
+        wall_bar = tk.Frame(media_tab, bg="#000000")
+        first_m = media_tab.winfo_children()[0] if media_tab.winfo_children() else None
+        if first_m:
+            wall_bar.pack(fill="x", padx=12, pady=(8, 2), before=first_m)
+        else:
+            wall_bar.pack(fill="x", padx=12, pady=(8, 2))
+
+        wall_frame = tk.Frame(media_tab, bg="#1c1c1e", padx=10, pady=10, highlightbackground="#2c2c2e", highlightthickness=1)
+        wall_visible = {"on": False}
+        wall_imgs = []
+
+        def toggle_poster_wall():
+            if wall_visible["on"]:
+                wall_frame.pack_forget()
+                wall_visible["on"] = False
+                btn_wall.configure(text="Show Poster Wall Grid", bg="#2c2c2e")
+                return
+            for ch_w in wall_frame.winfo_children():
+                ch_w.destroy()
+            wall_imgs.clear()
+            posters = sorted([f for f in os.listdir(POSTER_DIR) if f.lower().endswith(".jpg")])[:18] if os.path.exists(POSTER_DIR) else []
+            if not posters:
+                tk.Label(wall_frame, text="No posters generated yet. Click Generate Posters in Media Library.", bg="#1c1c1e", fg="#8e8e93").pack(pady=12)
+            else:
+                try:
+                    from PIL import Image, ImageTk
+                    for idx_p, p_fn in enumerate(posters):
+                        im = Image.open(os.path.join(POSTER_DIR, p_fn)).resize((115, 165))
+                        tk_im = ImageTk.PhotoImage(im)
+                        wall_imgs.append(tk_im)
+                        r_g, c_g = divmod(idx_p, 6)
+                        cell = tk.Frame(wall_frame, bg="#1c1c1e", padx=6, pady=6)
+                        cell.grid(row=r_g, column=c_g)
+                        lbl_img = tk.Label(cell, image=tk_im, bg="#000000", cursor="hand2")
+                        lbl_img.pack()
+                        title_p = os.path.splitext(p_fn)[0][:16]
+                        tk.Label(cell, text=title_p, bg="#1c1c1e", fg="#f5f5f7", font=("DejaVu Sans", 8, "bold")).pack(pady=(3, 0))
+                        def _play_by_stem(stem=os.path.splitext(p_fn)[0]):
+                            for r_s, _, fls_s in os.walk(MEDIA_DIR):
+                                if ".posters" in r_s:
+                                    continue
+                                for fn_s in fls_s:
+                                    if os.path.splitext(fn_s)[0] == stem:
+                                        subprocess.Popen(["xdg-open", os.path.join(r_s, fn_s)])
+                                        return
+                        lbl_img.bind("<Double-Button-1>", lambda e, st=os.path.splitext(p_fn)[0]: _play_by_stem(st))
+                except Exception as _pe:
+                    tk.Label(wall_frame, text=f"Poster preview note: {_pe}", bg="#1c1c1e", fg="#ff453a").pack()
+            wall_frame.pack(fill="x", padx=12, pady=6, after=wall_bar)
+            wall_visible["on"] = True
+            btn_wall.configure(text="Hide Poster Wall Grid", bg="#0a84ff")
+
+        btn_wall = tk.Button(wall_bar, text="Show Poster Wall Grid", command=toggle_poster_wall, bg="#2c2c2e", fg="#ffffff", relief="flat", bd=0, padx=14, pady=6, font=("DejaVu Sans", 9, "bold"), cursor="hand2")
+        btn_wall.pack(side="left")
+        tk.Label(wall_bar, text="  Double-click any cover poster to launch video playback", bg="#000000", fg="#8e8e93", font=("DejaVu Sans", 9)).pack(side="left")
+
+        # 2. 4 iPadOS Dashboard KPI Hero Widget Tiles
+        dash_tab = app_ref.tab_dash
+        first_child = dash_tab.winfo_children()[0] if dash_tab.winfo_children() else None
+        kpi_row = tk.Frame(dash_tab, bg="#000000")
+        if first_child:
+            kpi_row.pack(fill="x", padx=12, pady=(10, 4), before=first_child)
+        else:
+            kpi_row.pack(fill="x", padx=12, pady=(10, 4))
+
+        kpi_vars = {}
+        kpi_specs = [
+            ("media", "LIBRARY ITEMS", "0", "#0a84ff"),
+            ("disk", "FREE STORAGE", "-- GB", "#30d158"),
+            ("streams", "ACTIVE STREAMS", "0", "#ff9f0a"),
+            ("cpu", "SYSTEM LOAD", "0.00", "#bf5af2"),
+        ]
+        for idx_k, (k_key, k_lbl, k_init, k_col) in enumerate(kpi_specs):
+            tile = tk.Frame(kpi_row, bg="#1c1c1e", padx=14, pady=12, highlightbackground="#2c2c2e", highlightthickness=1)
+            tile.grid(row=0, column=idx_k, sticky="nsew", padx=(0 if idx_k == 0 else 6, 0))
+            kpi_row.grid_columnconfigure(idx_k, weight=1)
+            tk.Label(tile, text=k_lbl, bg="#1c1c1e", fg="#8e8e93", font=("DejaVu Sans", 8, "bold")).pack(anchor="w")
+            v_str = tk.StringVar(value=k_init)
+            kpi_vars[k_key] = v_str
+            tk.Label(tile, textvariable=v_str, bg="#1c1c1e", fg=k_col, font=("DejaVu Sans", 18, "bold")).pack(anchor="w", pady=(2, 0))
+
+        def update_kpi_tiles():
+            try:
+                m_cnt = 0
+                for r_k, _, fls_k in os.walk(MEDIA_DIR):
+                    if ".posters" in r_k:
+                        continue
+                    m_cnt += sum(1 for fn in fls_k if fn.lower().endswith((".mp4", ".mkv", ".avi", ".mov", ".ts", ".webm", ".mp3")))
+                kpi_vars["media"].set(str(m_cnt))
+                fgb = shutil.disk_usage(MEDIA_DIR).free / (1024**3)
+                kpi_vars["disk"].set(f"{fgb:.1f} GB")
+                ld = open("/proc/loadavg").read().split()[0]
+                kpi_vars["cpu"].set(ld)
+                ss_k = subprocess.check_output(["ss", "-tnH", "state", "established"], text=True)
+                st_c = sum(1 for ln in ss_k.splitlines() if len(ln.split()) >= 4 and ln.split()[2].endswith((":80", ":8080", ":8093")) and not ln.split()[3].startswith(("127.", "[::1]")))
+                kpi_vars["streams"].set(str(st_c))
+            except Exception:
+                pass
+            root.after(4000, update_kpi_tiles)
+        update_kpi_tiles()
+
+        # 1. iPadOS Hairline Card Borders + Color-Coded Log Sheet + Dynamic Island Toast
+        st_ipad.configure("Card.TFrame", background="#1c1c1e", relief="solid", borderwidth=1)
+        st_ipad.configure("TEntry", fieldbackground="#2c2c2e", foreground="#ffffff", insertcolor="#ffffff", padding=6)
+        st_ipad.configure("TCombobox", fieldbackground="#2c2c2e", foreground="#ffffff", padding=4)
+
+        if hasattr(app_ref, "log_box"):
+            lb = app_ref.log_box
+            lb.configure(bg="#111113", fg="#e5e5ea", insertbackground="#ffffff", relief="flat", bd=8, font=("Monospace", 9))
+            lb.tag_configure("ok_tag", foreground="#30d158")
+            lb.tag_configure("err_tag", foreground="#ff453a")
+            lb.tag_configure("info_tag", foreground="#0a84ff")
+            orig_log = app_ref.log
+            def color_log(msg):
+                orig_log(msg)
+                try:
+                    last_ln = lb.index("end-2l")
+                    m_up = str(msg).upper()
+                    if any(k in m_up for k in ("OK", "SAVED", "ACTIVE", "READY", "ADDED", "SUCCESS")):
+                        lb.tag_add("ok_tag", last_ln, f"{last_ln} lineend")
+                    elif any(k in m_up for k in ("ERR", "FAIL", "STOP", "DEL", "WARN")):
+                        lb.tag_add("err_tag", last_ln, f"{last_ln} lineend")
+                    else:
+                        lb.tag_add("info_tag", last_ln, f"{last_ln} lineend")
+                except Exception:
+                    pass
+            app_ref.log = color_log
+
+        def dynamic_island_toast(msg):
+            t = tk.Label(root, text=f"  ●  {msg}  ", bg="#1c1c1e", fg="#f5f5f7", font=("DejaVu Sans", 10, "bold"), pady=8, padx=16, bd=1, relief="solid")
+            t.place(relx=0.5, rely=0.04, anchor="n")
+            root.after(2600, t.destroy)
+        app_ref.show_toast = dynamic_island_toast
+
+        nb.bind("<<NotebookTabChanged>>", lambda e: select_ipad_tab(nb.index(nb.select())))
+        select_ipad_tab(0)
+    except Exception as _ipad_err:
+        print("iPad UI hook note:", _ipad_err)
+    
     root.after(350, apply_studio_font)
+    # --- High-Contrast iPadOS Text & Surface Harmonizer ---
+    def enforce_ipad_contrast(event=None):
+        st_c = ttk.Style()
+        st_c.configure("TFrame", background="#000000")
+        st_c.configure("Card.TFrame", background="#1c1c1e", relief="solid", borderwidth=1)
+        st_c.configure("TLabel", background="#1c1c1e", foreground="#f5f5f7")
+        st_c.configure("Header.TLabel", background="#000000", foreground="#ffffff")
+        st_c.configure("Sub.TLabel", background="#000000", foreground="#d1d1d6")
+        st_c.configure("Title.TLabel", background="#1c1c1e", foreground="#38bdf8")
+        st_c.configure("TCheckbutton", background="#1c1c1e", foreground="#f5f5f7")
+        st_c.map("TCheckbutton", background=[("active", "#1c1c1e")], foreground=[("active", "#ffffff")])
+        st_c.configure("TRadiobutton", background="#1c1c1e", foreground="#f5f5f7")
+        st_c.map("TRadiobutton", background=[("active", "#1c1c1e")], foreground=[("active", "#ffffff")])
+        st_c.configure("TEntry", fieldbackground="#2c2c2e", foreground="#ffffff", insertcolor="#ffffff")
+        st_c.configure("TCombobox", fieldbackground="#2c2c2e", foreground="#ffffff", background="#2c2c2e")
+        st_c.map("TCombobox", fieldbackground=[("readonly", "#2c2c2e")], foreground=[("readonly", "#ffffff")])
+        st_c.configure("Treeview", background="#1c1c1e", fieldbackground="#1c1c1e", foreground="#ffffff")
+        st_c.configure("Treeview.Heading", background="#2c2c2e", foreground="#38bdf8")
+
+        def _walk_contrast(w_node):
+            for ch in w_node.winfo_children():
+                try:
+                    p_bg = "#1c1c1e"
+                    try:
+                        par = ch.master
+                        if isinstance(par, tk.Frame):
+                            p_bg = par.cget("bg")
+                        elif isinstance(par, ttk.Frame) and str(par.cget("style")) != "Card.TFrame":
+                            p_bg = "#000000"
+                    except Exception:
+                        pass
+
+                    if isinstance(ch, tk.Label):
+                        cur_fg = str(ch.cget("fg")).lower()
+                        if cur_fg in ("black", "#000", "#000000", "#111", "#1e293b", "#334155", "#475569", "#64748b", "systembuttontext"):
+                            ch.configure(fg="#f5f5f7")
+                        if str(ch.cget("bg")).lower() in ("white", "#fff", "#ffffff", "systembuttonface", "#d9d9d9"):
+                            ch.configure(bg=p_bg, fg="#f5f5f7")
+                    elif isinstance(ch, (tk.Checkbutton, tk.Radiobutton)):
+                        ch.configure(bg=p_bg, fg="#ffffff", selectcolor="#0a84ff", activebackground=p_bg, activeforeground="#ffffff")
+                    elif isinstance(ch, tk.Entry):
+                        ch.configure(bg="#2c2c2e", fg="#ffffff", insertbackground="#ffffff")
+                    elif isinstance(ch, tk.Listbox):
+                        ch.configure(bg="#1c1c1e", fg="#ffffff", selectbackground="#0a84ff", selectforeground="#ffffff")
+                except Exception:
+                    pass
+                _walk_contrast(ch)
+
+        _walk_contrast(root)
+
+        root.after(450, enforce_ipad_contrast)
+        root.after(1200, enforce_ipad_contrast)
+
     root.after(300, apply_studio_theme)
     root.after(250, apply_all_button_widths)
 
