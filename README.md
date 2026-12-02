@@ -1,13 +1,15 @@
 # Linux Home VOD & IPTV Studio
 
-A self-hosted Linux media server, Xtream Codes IPTV backend, Netflix-style web player, mobile remote admin panel, and iPadOS-inspired desktop control studio.
+A self-hosted Linux media server, Xtream Codes IPTV backend, installable PWA Cinema Web Player, mobile remote admin panel, Smart TV DLNA server, and iPadOS-inspired desktop control studio.
 
 ## Key Features
-* **Xtream Codes API & Live TV Relay (`:8080` + Nginx `:80`):** Works with TiviMate, IPTV Smarters, XCIPTV, Kodi, and VLC, with `ffmpeg` MPEG-TS relaying for `.m3u8` live channels over both Wi-Fi and Tailscale VPN.
-* **Cinema Pro Web Player (`:8093`):** Installable PWA web app with cover-art grid, `hls.js` live TV streaming, cross-device watch progress/favorites sync, and automatic `.srt` to WebVTT subtitles.
-* **Pro Mobile Admin Control Panel (`:8095`):** Admin-locked mobile dashboard for remote `yt-dlp` downloads, phone camera-roll uploads, live TV channel editing, stream health monitoring, and device kick/block controls.
-* **Multi-User Roles & Permissions:** Supports unlimited IPTV-only viewer accounts with optional expiration dates (`YYYY-MM-DD`), folder restrictions, and one-click QR invites.
-* **iPadOS Desktop Studio (`vod_manager.py`):** Single-pane segmented navigation with live KPI widget tiles, Apple TV-style poster wall, Smart TV DLNA (`minidlna`), automated watch-folder poster/remux pipeline, and snapshot backups.
+* **Xtream Codes API & Live TV Relay (`:8080` + Nginx `:80`):** Works with TiviMate, IPTV Smarters, XCIPTV, Kodi, and VLC, featuring `ffmpeg` MPEG-TS relaying for `.m3u8` live channels over both Wi-Fi and Tailscale VPN.
+* **Cinema Pro Web Player (`:8093`):** Installable Progressive Web App (PWA) with cover-art grid, `hls.js` live TV streaming, active user pill badge (`👤 <username>`) & instant logout/re-login, cross-device watch progress/favorites sync, and automatic `.srt` to WebVTT subtitles.
+* **Pro Mobile Admin Control Panel (`:8095`):** System Admin-locked mobile dashboard for remote `yt-dlp` downloads, phone camera-roll uploads, live TV channel editing, stream health monitoring, Tailscale HTTPS activation, and device kick/block controls.
+* **Native Smart TV DLNA Server (`:8200`):** Zero-app discovery (`Home VOD DLNA`) for Samsung, LG, Sony, and game consoles with an admin folder checklist (supporting Arabic ligature & RTL text shaping) so you control which folders appear on TVs.
+* **Multi-User Roles & Permissions:** Supports unlimited IPTV-only viewer accounts with optional expiration dates (`YYYY-MM-DD`), folder restrictions, and one-click personal QR invites.
+* **Real-Time Device, Credential & Live TV Telemetry:** Tracks connected local Wi-Fi and Tailscale devices with VIP nicknames, room notes, connected account badges (`[👤 user]`), active VOD titles, and Live TV channels—all properly shaped in Arabic.
+* **iPadOS Desktop Studio (`vod_manager.py`):** Single-pane segmented navigation with live KPI hero tiles, Apple TV-style poster wall, automated watch-folder poster/MP4 remux pipeline, SMART drive health monitor, and `.tar.gz` config backups.
 
 ## Documentation Guides
 * [Dashboard Tab Guide](DASHBOARD_GUIDE.md)
@@ -16,7 +18,7 @@ A self-hosted Linux media server, Xtream Codes IPTV backend, Netflix-style web p
 * [Active Devices Tab Guide](ACTIVE_DEVICES_GUIDE.md)
 * [Settings & Boot Tab Guide](SETTINGS_BOOT_GUIDE.md)
 
-## Quick Install on Any Fresh Linux / Debian / Ubuntu / Kali System
+## Quick Install on Any Fresh Debian / Ubuntu / Kali System
 ```bash
 chmod +x install.sh && ./install.sh
 ```
