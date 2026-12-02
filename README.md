@@ -16,7 +16,8 @@ A self-hosted Linux media server, Xtream Codes IPTV backend, installable PWA Cin
 * [Media Library Tab Guide](MEDIA_LIBRARY_GUIDE.md)
 * [URL Downloader Tab Guide](URL_DOWNLOADER_GUIDE.md)
 * [Active Devices Tab Guide](ACTIVE_DEVICES_GUIDE.md)
-* [Settings & Boot Tab Guide](SETTINGS_BOOT_GUIDE.md)
+* [Settings [Settings & Boot Tab Guide](SETTINGS_BOOT_GUIDE.md) Boot Tab Guide](SETTINGS_BOOT_GUIDE.md)
+* [Web [Settings & Boot Tab Guide](SETTINGS_BOOT_GUIDE.md) Mobile Admin Panel Guide (:8095)](WEB_ADMIN_GUIDE.md)
 
 ## Quick Install on Any Fresh Debian / Ubuntu / Kali System
 ```bash
