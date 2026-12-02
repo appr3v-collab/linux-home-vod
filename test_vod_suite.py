@@ -56,7 +56,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         port = s.getsockname()[1]
         s.close()
 
-        orig_srv = vod_addons.ThreadingHTTPServer
+        orig_srv = http.server.ThreadingHTTPServer
         orig_sock = socket.socket
         class FakeProbeSocket(orig_sock):
             def connect_ex(self, addr):
@@ -64,13 +64,13 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
-        vod_addons.ThreadingHTTPServer = test_srv
+        http.server.ThreadingHTTPServer = test_srv
         socket.socket = FakeProbeSocket
         try:
             vod_addons.start_pro_cinema_player(lambda m: None)
             time.sleep(0.35)
         finally:
-            vod_addons.ThreadingHTTPServer = orig_srv
+            http.server.ThreadingHTTPServer = orig_srv
             socket.socket = orig_sock
 
         base = f"http://127.0.0.1:{port}"
