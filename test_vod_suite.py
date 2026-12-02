@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-import socketserver
-import os, json, tempfile, unittest, threading, urllib.request, urllib.error, http.cookiejar, socket, time, http.server, subprocess
+import os, json, tempfile, unittest, urllib.request, urllib.error, http.cookiejar, socket, time, socketserver, subprocess
 from unittest.mock import patch, MagicMock
 import vod_addons
 
@@ -64,30 +63,30 @@ class TestVODSecurityAndLimits(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(http.server, "ThreadingHTTPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
-        base = f"http://127.0.0.1:{port}"
-        cj_admin = http.cookiejar.CookieJar()
-        op_admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_admin))
-        html_admin = op_admin.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
-        self.assertIn("AllowedFilm", html_admin)
-        self.assertIn("RestrictedShow", html_admin)
+            base = f"http://127.0.0.1:{port}"
+            cj_admin = http.cookiejar.CookieJar()
+            op_admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_admin))
+            html_admin = op_admin.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
+            self.assertIn("AllowedFilm", html_admin)
+            self.assertIn("RestrictedShow", html_admin)
 
-        cj_user = http.cookiejar.CookieJar()
-        op_user = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_user))
-        html_user = op_user.open(f"{base}/?u=one_dev&p=123").read().decode("utf-8")
-        self.assertIn("AllowedFilm", html_user)
-        self.assertNotIn("RestrictedShow", html_user)
+            cj_user = http.cookiejar.CookieJar()
+            op_user = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_user))
+            html_user = op_user.open(f"{base}/?u=one_dev&p=123").read().decode("utf-8")
+            self.assertIn("AllowedFilm", html_user)
+            self.assertNotIn("RestrictedShow", html_user)
 
-        html_tamper = op_user.open(f"{base}/?play=Series/RestrictedShow.mp4").read().decode("utf-8")
-        self.assertIn("Access Restricted", html_tamper)
+            html_tamper = op_user.open(f"{base}/?play=Series/RestrictedShow.mp4").read().decode("utf-8")
+            self.assertIn("Access Restricted", html_tamper)
 
-        req_2nd = urllib.request.Request(f"{base}/", headers={"X-Forwarded-For": "10.99.99.2"})
-        with self.assertRaises(urllib.error.HTTPError) as ctx:
-            op_user.open(req_2nd)
-        self.assertEqual(ctx.exception.code, 429)
+            req_2nd = urllib.request.Request(f"{base}/", headers={"X-Forwarded-For": "10.99.99.2"})
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                op_user.open(req_2nd)
+            self.assertEqual(ctx.exception.code, 429)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
