@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, json, tempfile, unittest, urllib.request, urllib.error, http.cookiejar, socket, time, socketserver, subprocess
+import os, sys, json, tempfile, unittest, urllib.request, urllib.error, http.cookiejar, socket, time, socketserver, subprocess
 from unittest.mock import patch, MagicMock
 import vod_addons
 
@@ -18,7 +18,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         open(os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.mp4"), "wb").write(b"00")
         open(os.path.join(vod_addons.MEDIA_DIR, "Series", "RestrictedShow.mp4"), "wb").write(b"00")
 
-        open(os.path.join(self.tmp.name, "xtream_server.py"), "w").write("USERNAME = \"admin\"\nPASSWORD = \"secret123\"\n")
+        open(os.path.join(self.tmp.name, "xtream_server.py"), "w").write('USERNAME = "admin"\nPASSWORD = "secret123"\n')
         json.dump([
             {"user": "one_dev", "pass": "123", "allowed": "Movies", "max_conn": 1},
             {"user": "unlim_dev", "pass": "123", "allowed": "", "max_conn": 0},
@@ -30,7 +30,14 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         vod_addons.POSTER_DIR = self.orig_poster
         self.tmp.cleanup()
 
-    def test_bruteforce_lockout_and_reset(self):
+    def _free_port(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        p = s.getsockname()[1]
+        s.close()
+        return p
+
+    def test_1_bruteforce_lockout_and_reset(self):
         ip = "10.0.0.99"
         for _ in range(4):
             ok, _ = vod_addons.check_login_guard(ip, "TestSvc", "baduser", False)
@@ -42,7 +49,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         ok_reset, _ = vod_addons.check_login_guard(ip, "TestSvc", "gooduser", True)
         self.assertTrue(ok_reset)
 
-    def test_concurrent_device_limit(self):
+    def test_2_concurrent_device_limit(self):
         ok1, m1 = vod_addons.check_web_conn_limit("one_dev", "192.168.1.10")
         self.assertTrue(ok1)
         self.assertEqual(m1, 1)
@@ -51,12 +58,8 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         self.assertTrue(vod_addons.check_web_conn_limit("unlim_dev", "192.168.1.10")[0])
         self.assertTrue(vod_addons.check_web_conn_limit("unlim_dev", "192.168.1.11")[0])
 
-    def test_http_admin_login_and_folder_restrictions(self):
-        s = socket.socket()
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-        s.close()
-
+    def test_3_cinema_pro_login_folders_and_http_429(self):
+        port = self._free_port()
         orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
@@ -87,6 +90,66 @@ class TestVODSecurityAndLimits(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 op_user.open(req_2nd)
             self.assertEqual(ctx.exception.code, 429)
+
+    def test_4_web_admin_dlna_and_security_actions(self):
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = socketserver.ThreadingTCPServer
+        def test_tcp(addr, handler):
+            return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler):
+            return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+            # System Admin login succeeds and renders Smart TV DLNA card
+            dash = op.open(f"{base}/?au=admin&ap=secret123").read().decode("utf-8")
+            self.assertIn("Smart TV DLNA Folders", dash)
+
+            # Save DLNA folder selection
+            op.open(f"{base}/?act=dlna_save&dlna_f=Movies").read()
+            saved_dlna = json.load(open(os.path.join(self.tmp.name, ".vod_dlna_folders.json")))
+            self.assertEqual(saved_dlna, ["Movies"])
+
+            # Security clear resets banned IPs and active sessions
+            json.dump({"1.2.3.4": {"ban_until": time.time() + 900}}, open(os.path.join(self.tmp.name, ".vod_security.json"), "w"))
+            op.open(f"{base}/?act=sec_clear").read()
+            self.assertEqual(json.load(open(os.path.join(self.tmp.name, ".vod_security.json"))), {})
+
+    def test_5_xtream_api_folder_and_conn_limits(self):
+        port = self._free_port()
+        orig_xt = os.path.join(self.orig_home, "xtream_server.py")
+        xt_src = open(orig_xt, "r", encoding="utf-8").read().replace("PORT = 8080", f"PORT = {port}", 1)
+        tmp_xt = os.path.join(self.tmp.name, "run_xt.py")
+        open(tmp_xt, "w", encoding="utf-8").write(xt_src)
+
+        env = os.environ.copy()
+        env["HOME"] = self.tmp.name
+        proc = subprocess.Popen([sys.executable, tmp_xt], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.45)
+            base = f"http://127.0.0.1:{port}"
+            info = json.loads(urllib.request.urlopen(f"{base}/player_api.php?username=one_dev&password=123").read().decode("utf-8"))
+            self.assertEqual(info["user_info"]["auth"], 1)
+            self.assertEqual(info["user_info"]["max_connections"], "1")
+
+            vods = json.loads(urllib.request.urlopen(f"{base}/player_api.php?username=one_dev&password=123&action=get_vod_streams").read().decode("utf-8"))
+            names = [v.get("name", "") for v in vods]
+            self.assertTrue(any("AllowedFilm" in n for n in names))
+            self.assertFalse(any("RestrictedShow" in n for n in names))
+        finally:
+            proc.terminate()
+            proc.wait(timeout=3)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
