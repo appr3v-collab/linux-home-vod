@@ -601,6 +601,16 @@ def start_pro_cinema_player(ip, log_fn):
             pass
 
         def check_web_auth(self):
+            def _save_web_ip_user(u_name):
+                try:
+                    _rip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
+                    _ipu_f = os.path.join(HOME, ".vod_ip_users.json")
+                    _ipu_d = _json.load(open(_ipu_f, "r", encoding="utf-8")) if os.path.exists(_ipu_f) else {}
+                    _ipu_d[_rip] = u_name
+                    _ipu_d[self.client_address[0]] = u_name
+                    _json.dump(_ipu_d, open(_ipu_f, "w", encoding="utf-8"), indent=2)
+                except Exception:
+                    pass
             u_ok, p_ok = "abbas", "123"
             xt_f = os.path.join(HOME, "xtream_server.py")
             if os.path.exists(xt_f):
@@ -635,21 +645,30 @@ def start_pro_cinema_player(ip, log_fn):
                 t_acc = hashlib.sha256(f"{acc.get('user')}:{acc.get('pass')}:vod_iptv_only".encode()).hexdigest()[:24]
                 if f"vod_sess={t_acc}" in cookie_hdr:
                     self._cur_user = acc.get("user", "iptv")
+                    try:
+                        _ipu_f = os.path.join(HOME, ".vod_ip_users.json")
+                        _ipu_d = _json.load(open(_ipu_f, "r", encoding="utf-8")) if os.path.exists(_ipu_f) else {}
+                        _ipu_d[self.client_address[0]] = self._cur_user
+                        _json.dump(_ipu_d, open(_ipu_f, "w", encoding="utf-8"), indent=2)
+                    except Exception:
+                        pass
                     self._allowed_folders = [x.strip().lower() for x in acc.get("allowed", "").split(",") if x.strip()]
                     return True
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
             for acc in iptv_accounts:
                 if u_try == acc.get("user") and p_try == acc.get("pass"):
+                    _save_web_ip_user(u_try)
                     t_acc = hashlib.sha256(f"{u_try}:{p_try}:vod_iptv_only".encode()).hexdigest()[:24]
                     self.send_response(302)
-                    self.send_header("Set-Cookie", f"vod_sess={t_acc}; Path=/; Max-Age=2592000")
+                    self.send_header("Set-Cookie", f"vod_sess={t_acc}; Path=/; Max-Age=2592000; SameSite=Lax")
                     self.send_header("Location", "/")
                     self.end_headers()
                     return "REDIRECT"
             if u_try == u_ok and p_try == p_ok:
+                _save_web_ip_user(u_ok)
                 self.send_response(302)
-                self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000")
+                self.send_header("Set-Cookie", f"vod_sess={tok_admin}; Path=/; Max-Age=2592000; SameSite=Lax")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return "REDIRECT"
@@ -669,6 +688,13 @@ def start_pro_cinema_player(ip, log_fn):
             return False
 
         def do_GET(self):
+            if urllib.parse.urlparse(self.path).path == "/logout":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
             if self.check_web_auth() is not True:
                 return
             parsed_u = urllib.parse.urlparse(self.path)
@@ -707,6 +733,20 @@ def start_pro_cinema_player(ip, log_fn):
                 self.send_header("Content-Type", "application/manifest+json")
                 self.end_headers()
                 self.wfile.write(m_body.encode("utf-8"))
+                return
+            if parsed_u.path == "/api/live_ping":
+                qs_lp = urllib.parse.parse_qs(parsed_u.query)
+                ch_lp = qs_lp.get("ch", ["Live TV"]).__getitem__(0)
+                try:
+                    lw_f = os.path.join(HOME, ".vod_live_watching.json")
+                    lw_d = _json.load(open(lw_f, "r", encoding="utf-8")) if os.path.exists(lw_f) else {}
+                    _rip_lp = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
+                    lw_d[_rip_lp] = {"ch": ch_lp, "ts": time.time()}
+                    _json.dump(lw_d, open(lw_f, "w", encoding="utf-8"), indent=2)
+                except Exception:
+                    pass
+                self.send_response(204)
+                self.end_headers()
                 return
             if parsed_u.path == "/logout":
                 self.send_response(302)
@@ -753,6 +793,13 @@ def start_pro_cinema_player(ip, log_fn):
             video_box = ""
             if live_idx_s.isdigit() and int(live_idx_s) < len(live_chs):
                 l_name, l_url = live_chs.__getitem__(int(live_idx_s))
+                try:
+                    lw_f = os.path.join(HOME, ".vod_live_watching.json")
+                    lw_d = _json.load(open(lw_f, "r", encoding="utf-8")) if os.path.exists(lw_f) else {}
+                    lw_d[self.client_address[0]] = {"ch": l_name, "ts": time.time()}
+                    _json.dump(lw_d, open(lw_f, "w", encoding="utf-8"), indent=2)
+                except Exception:
+                    pass
                 video_box = f"""<div style="background:#000;padding:12px;border-radius:12px;margin:12px 16px;border:1px solid #334155;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                 <strong style="color:#4ade80;">🔴 LIVE: {l_name}</strong>
@@ -826,7 +873,7 @@ def start_pro_cinema_player(ip, log_fn):
             button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:bold}}
             .catbtn{{background:#1e293b;border:1px solid #334155}}.catbtn:hover{{background:#2563eb}}</style>
             </head><body><div class="top" style="position:sticky;top:0;z-index:50;background:rgba(15,23,42,.85);backdrop-filter:blur(10px);border-bottom:1px solid #1e293b;"><h2 style="margin:0;color:#38bdf8;font-size:18px;">🍿 Home VOD Cinema Pro</h2>
-            <input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><span style="background:#1e293b;border:1px solid #334155;color:#38bdf8;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:bold;">👤 {getattr(self, '_cur_user', 'Viewer')}</span><a href="/logout" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;text-decoration:none;font-size:12px;padding:7px 11px;border-radius:8px;">Logout</a></div></div>
             <div class="cats">{cat_btns}</div><div id="cw-wrap" style="display:none;padding:12px 16px 0;"><h3 style="margin:0 0 8px;color:#38bdf8;font-size:15px;">▶ Continue Watching</h3><div id="cw-row" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div></div>{video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div>
             <script>
 const vp = document.querySelector("video");
@@ -1612,12 +1659,34 @@ def build_pro_clients_tab(tab_clients, log_fn):
             pass
         return active, sock_bytes, kern_bps
 
+    def get_ip_account_tag(ip_addr):
+        try:
+            _ipu_f = os.path.join(HOME, ".vod_ip_users.json")
+            if os.path.exists(_ipu_f):
+                u_acc = _json.load(open(_ipu_f, "r", encoding="utf-8")).get(ip_addr, "")
+                if u_acc:
+                    return f" [👤 {u_acc}]"
+        except Exception:
+            pass
+        return ""
+
     def refresh_devices():
         for item in ctree.get_children():
             ctree.delete(item)
 
         active_map, sock_bytes_map, kern_bps_map = get_active_tcp_info()
         active_ips = set(active_map.keys())
+        live_watch_map = {}
+        try:
+            lw_f = os.path.join(HOME, ".vod_live_watching.json")
+            if os.path.exists(lw_f):
+                now_lw = time.time()
+                for lw_ip, lw_rec in _json.load(open(lw_f, "r", encoding="utf-8")).items():
+                    if (now_lw - float(lw_rec.get("ts", 0))) <= 90:
+                        active_ips.add(lw_ip)
+                        live_watch_map[lw_ip] = lw_rec.get("ch", "Live TV")
+        except Exception:
+            pass
         mac_map = get_mac_map()
         entries = []
         unique_ips = set(active_ips)
@@ -1657,12 +1726,20 @@ def build_pro_clients_tab(tab_clients, log_fn):
             if calc_mbps <= 0.01 and a_ip in kern_bps_map:
                 calc_mbps = kern_bps_map.get(a_ip, 0) / 1_000_000
             cur_vid = last_movie_by_ip.get(a_ip, "")
-            vid_prefix = f"▶ {cur_vid}" if cur_vid else "Active Stream"
+            live_ch_name = live_watch_map.get(a_ip, "")
+            if live_ch_name:
+                vid_prefix = f"📺 {live_ch_name}" if "Live TV" in live_ch_name else f"📺 Live TV: {live_ch_name}"
+            elif cur_vid:
+                vid_prefix = f"▶ {cur_vid}"
+            else:
+                vid_prefix = "Active Stream"
             q_label = f"[{calc_mbps:.2f} Mbps] {vid_prefix} ({q_bytes // 1024} KB buf)" if q_bytes > 0 else f"[{calc_mbps:.2f} Mbps] {vid_prefix} (Connected)"
             trust_tag = "★ VIP" if a_ip in load_nicknames() else "Guest"
             row_str = f"live {trust_tag} {a_ip} {h_name} {q_label}".lower()
             if not q_filter or q_filter in row_str:
-                ctree.insert("", tk.END, values=(f"🟢 LIVE • {trust_tag}", a_ip, h_name, mac_map.get(a_ip, "Unknown"), "NOW", q_label), tags=("live_row",))
+                note_a = load_device_notes().get(a_ip, "").strip()
+                disp_h_a = shape_ar(f"{h_name} [{note_a}]" if note_a else h_name)
+                ctree.insert("", tk.END, values=(f"🟢 LIVE • {trust_tag}{get_ip_account_tag(a_ip)}", a_ip, disp_h_a, mac_map.get(a_ip, "Unknown"), "NOW", shape_ar(q_label)), tags=("live_row",))
         prev_sample_time.__setitem__(0, now_t)
 
         # 2. Read Xtream API logs
@@ -1693,7 +1770,9 @@ def build_pro_clients_tab(tab_clients, log_fn):
                 row_str = f"wifi {w_ip} {h_name} idle on wi-fi".lower()
                 if not q_filter or q_filter in row_str:
                     trust_w = "★ VIP" if w_ip in load_nicknames() else "Guest"
-                    ctree.insert("", tk.END, values=(f"🔵 Wi-Fi • {trust_w}", w_ip, h_name, mac_map.get(w_ip, "Unknown"), "Online", "Connected to Wi-Fi (Idle)"), tags=("odd_row",))
+                    note_w = load_device_notes().get(w_ip, "").strip()
+                    disp_h_w = shape_ar(f"{h_name} [{note_w}]" if note_w else h_name)
+                    ctree.insert("", tk.END, values=(f"🔵 Wi-Fi • {trust_w}{get_ip_account_tag(w_ip)}", w_ip, disp_h_w, mac_map.get(w_ip, "Unknown"), "Online", "Connected to Wi-Fi (Idle)"), tags=("odd_row",))
                 unique_ips.add(w_ip)
 
         prev_sample_time.__setitem__(0, time.time())
@@ -1703,12 +1782,14 @@ def build_pro_clients_tab(tab_clients, log_fn):
             if only_live and not is_live:
                 continue
             trust_h = "★ VIP" if ip in load_nicknames() else "Guest"
-            st = f"🟢 LIVE • {trust_h}" if is_live else f"⚪ Recent • {trust_h}"
+            st = f"🟢 LIVE • {trust_h}{get_ip_account_tag(ip)}" if is_live else f"⚪ Recent • {trust_h}{get_ip_account_tag(ip)}"
             h_name = resolve_host(ip)
             row_str = f"{st} {ip} {h_name} {ts} {req}".lower()
             if q_filter and q_filter not in row_str:
                 continue
-            ctree.insert("", tk.END, values=(st, ip, h_name, mac_map.get(ip, "Unknown"), ts, req), tags=("live_row" if is_live else ("even_row" if len(ctree.get_children("")) % 2 == 0 else "odd_row"),))
+            note_h = load_device_notes().get(ip, "").strip()
+            disp_h_h = shape_ar(f"{h_name} [{note_h}]" if note_h else h_name)
+            ctree.insert("", tk.END, values=(st, ip, disp_h_h, mac_map.get(ip, "Unknown"), ts, shape_ar(req)), tags=("live_row" if is_live else ("even_row" if len(ctree.get_children("")) % 2 == 0 else "odd_row"),))
 
         for seen_ip in unique_ips:
             if seen_ip and not seen_ip.startswith("127.") and seen_ip not in known_devices_set:
@@ -1993,15 +2074,24 @@ def build_pro_clients_tab(tab_clients, log_fn):
 
         mb_used = total_bytes / (1024 * 1024)
         size_str = f"{mb_used / 1024:.2f} GB" if mb_used >= 1024 else f"{mb_used:.1f} MB"
-        recent_str = "\n".join([f"  • {w}" for w in watched[-8:]]) or "  No media files recorded yet"
+        try:
+            lw_f = os.path.join(HOME, ".vod_live_watching.json")
+            if os.path.exists(lw_f):
+                lw_rec = _json.load(open(lw_f, "r", encoding="utf-8")).get(ip)
+                if lw_rec and lw_rec.get("ch"):
+                    watched.append(f"📺 Live TV: {lw_rec.get('ch')}")
+        except Exception:
+            pass
+        recent_str = "\n".join([f"  • {shape_ar(w)}" for w in watched[-8:]]) or "  No media files recorded yet"
 
         win = tk.Toplevel(tab_clients)
         win.title(f"Device Inspector — {name}")
         win.geometry("480x440")
         win.configure(bg="#1e293b")
 
-        tk.Label(win, text=f"📱 {name}", bg="#1e293b", fg="#38bdf8", font=("Sans", 13, "bold")).pack(anchor="w", padx=16, pady=(14, 4))
-        tk.Label(win, text=f"IP Address: {ip}\nHardware: {mac_info}\nTotal Data Streamed: {size_str}\nUnique Videos Played: {len(watched)}", justify="left", bg="#1e293b", fg="#f8fafc", font=("Monospace", 9)).pack(anchor="w", padx=16, pady=6)
+        tk.Label(win, text=f"📱 {shape_ar(name)}", bg="#1e293b", fg="#38bdf8", font=("DejaVu Sans", 13, "bold")).pack(anchor="w", padx=16, pady=(14, 4))
+        used_acc = get_ip_account_tag(ip).strip(" []") or "Unknown / Direct"
+        tk.Label(win, text=f"IP Address: {ip}\nAccount Login: {used_acc}\nHardware: {mac_info}\nTotal Data Streamed: {size_str}\nUnique Videos Played: {len(watched)}", justify="left", bg="#1e293b", fg="#f8fafc", font=("Monospace", 9)).pack(anchor="w", padx=16, pady=6)
         note_frm = ttk.Frame(win, style="Card.TFrame")
         note_frm.pack(fill="x", padx=16, pady=(4, 6))
         tk.Label(note_frm, text="Room / Note:", bg="#1e293b", fg="#93c5fd", font=("Sans", 9, "bold")).pack(side="left", padx=(0, 6))
@@ -2211,16 +2301,47 @@ def build_pro_settings_tab(tab_settings, app_ref):
     dlna_row = ttk.Frame(dlna_card, style="Card.TFrame")
     dlna_row.pack(fill="x")
 
-    def rescan_dlna():
-        res = subprocess.run(["pkexec", "bash", "-c", "minidlnad -R && systemctl restart minidlna"], capture_output=True, text=True)
+    dlna_cfg_f = os.path.join(HOME, ".vod_dlna_folders.json")
+    saved_dlna = _json.load(open(dlna_cfg_f, "r", encoding="utf-8")) if os.path.exists(dlna_cfg_f) else ["Movies", "Series"]
+
+    # Discover top-level and 2nd-level folders inside ~/media
+    avail_folders = []
+    for base_sub in ("Movies", "Series"):
+        b_path = os.path.join(MEDIA_DIR, base_sub)
+        if os.path.isdir(b_path):
+            avail_folders.append(base_sub)
+            for sub_name in sorted(os.listdir(b_path)):
+                if not sub_name.startswith(".") and os.path.isdir(os.path.join(b_path, sub_name)):
+                    avail_folders.append(f"{base_sub}/{sub_name}")
+
+    chk_grid = ttk.Frame(dlna_card, style="Card.TFrame")
+    chk_grid.pack(fill="x", pady=(0, 8))
+    dlna_vars = {}
+    for idx_f, rel_f in enumerate(avail_folders):
+        v_f = tk.BooleanVar(value=(rel_f in saved_dlna))
+        dlna_vars[rel_f] = v_f
+        ttk.Checkbutton(chk_grid, text=shape_ar(rel_f), variable=v_f).grid(row=idx_f // 4, column=idx_f % 4, sticky="w", padx=(0, 14), pady=2)
+
+    def apply_and_rescan_dlna():
+        chosen = [k for k, v in dlna_vars.items() if v.get()]
+        if not chosen:
+            messagebox.showwarning("Select Folder", "Select at least one folder to share on Smart TV DLNA.")
+            return
+        _json.dump(chosen, open(dlna_cfg_f, "w", encoding="utf-8"), indent=2)
+        lines_conf = [f"media_dir=V,{os.path.join(MEDIA_DIR, rel_p)}" for rel_p in chosen]
+        lines_conf += ["friendly_name=Home VOD DLNA", "inotify=yes", "port=8200"]
+        tmp_dlna = "/tmp/minidlna_vod.conf"
+        open(tmp_dlna, "w", encoding="utf-8").write("\n".join(lines_conf) + "\n")
+        cmd_d = f"mv {tmp_dlna} /etc/minidlna.conf && minidlnad -R && systemctl restart minidlna"
+        res = subprocess.run(["pkexec", "bash", "-c", cmd_d], capture_output=True, text=True)
         if res.returncode == 0:
-            app_ref.log("[DLNA OK] Rescanned & restarted Home VOD DLNA server!")
+            app_ref.log(f"[DLNA OK] Shared {len(chosen)} folder(s) on Smart TV DLNA: {', '.join(chosen)}")
             if hasattr(app_ref, "show_toast"):
-                app_ref.show_toast("Smart TV DLNA Rescanned!")
+                app_ref.show_toast(f"DLNA Updated ({len(chosen)} folders)!")
         else:
             app_ref.log(f"[DLNA] Notice: {res.stderr.strip()}")
 
-    ttk.Button(dlna_row, text="🔄 Rescan & Restart Smart TV DLNA", command=rescan_dlna, style="Accent.TButton").pack(side="left")
+    ttk.Button(dlna_row, text="💾 Apply Selected Folders & Rescan Smart TV DLNA", command=apply_and_rescan_dlna, style="Success.TButton").pack(side="left")
 
     # 1. Credentials & Port Card
     cred_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
@@ -4026,6 +4147,17 @@ def start_watch_pipeline_bg(log_fn, refresh_cb=None):
             time.sleep(30)
     threading.Thread(target=_pipe_loop, daemon=True).start()
 
+def shape_ar(text):
+    s = str(text or "")
+    if not any("\u0600" <= ch <= "\u06FF" for ch in s):
+        return s
+    try:
+        import arabic_reshaper
+        from bidi.algorithm import get_display
+        return get_display(arabic_reshaper.reshape(s))
+    except Exception:
+        return s
+
 def check_live_streams_health_bg():
     def _run():
         m3u_f = os.path.join(HOME, "live_channels.m3u")
@@ -4491,7 +4623,18 @@ def start_mobile_admin_dashboard(log_fn=print):
             <button type="submit" style="width:100%;background:#b91c1c;margin-top:4px;">💾 Save Password & Restart API</button></form></div>
 
             <div class="card"><h3>📜 Live Server & Download Logs</h3><pre>{log_txt}</pre></div>
-            </body></html>"""
+            <script>
+setInterval(function(){{
+  var activeCat = document.querySelector(".catbtn.active");
+  var isLiveTab = activeCat && activeCat.textContent.indexOf("Live") !== -1;
+  var hasLiveParam = window.location.search.indexOf("live=") !== -1;
+  if (isLiveTab || hasLiveParam) {{
+    var hTitle = document.querySelector("h2, .live-title");
+    var chLabel = hasLiveParam && hTitle ? hTitle.textContent.trim() : "Browsing Live TV";
+    fetch("/api/live_ping?ch=" + encodeURIComponent(chLabel)).catch(function(){{}});
+  }}
+}}, 15000);
+</script></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()

@@ -1,10 +1,42 @@
 # Linux Home VOD & IPTV Studio — Settings & Boot Tab Reference Guide
 
-This guide describes every security card, multi-user manager, boot service control, and network lock tool inside the **Settings & Boot** tab (`build_pro_settings_tab`).
+This guide describes every security card, multi-user manager, backup & health monitor, watch-folder pipeline, Smart TV DLNA folder control, boot service control, and network lock tool inside the **Settings & Boot** tab (`build_pro_settings_tab`).
 
 ---
 
-## 1. System Admin & Xtream API Credentials Card (`cred_card`)
+## 1. Config Snapshots, Restore & Drive Health Monitor Card (`bkp_card`)
+Protects your configuration, multi-user accounts, watch states, and storage health:
+
+| Control | What It Does |
+| :--- | :--- |
+| **Drive & SMART Health Status Line** | Displays the storage device node, filesystem type, disk usage percentage, free space (`GB`), and SMART drive health status (`SMART: PASSED` / `Healthy`). |
+| **📦 Backup Config & Users Now** | Archives `.vod_config.json`, `.vod_iptv_users.json`, `.vod_user_state.json`, `live_channels.m3u`, `.vod_device_names.json`, and `.vod_pipeline.json` into a timestamped `.tar.gz` snapshot inside `~/vod_backups/` (automatically keeping the 10 most recent snapshots). |
+| **♻ Restore Snapshot** | Opens a file picker in `~/vod_backups/` to restore user accounts, channels, and settings from any saved `.tar.gz` snapshot. |
+| **🩺 Check Drive Health** | Re-runs disk usage and `smartctl` SMART hardware diagnostics on your media drive. |
+
+---
+
+## 2. Automated Watch-Folder Pipeline Card (`pipe_card`)
+Automates background media processing whenever new videos are added to `~/media`:
+
+| Control | What It Does |
+| :--- | :--- |
+| **Auto-Generate Missing Posters on New Files** | Automatically extracts `.jpg` cover thumbnails with `ffmpeg` for any newly added movie or episode missing artwork in `~/media/.posters`. |
+| **Auto Fast-Remux .MKV / .AVI to .MP4** | Automatically stream-copies (`ffmpeg -c copy`) new `.mkv` and `.avi` files into browser- and iOS-compatible `.mp4` files without re-encoding or quality loss. |
+
+---
+
+## 3. Native Smart TV DLNA Server Card (`dlna_card`)
+Broadcasts selected media folders over DLNA (`minidlna` on Port `8200`) so **Samsung, LG, Sony, Hisense, and game consoles** on your Wi-Fi discover **`Home VOD DLNA`** natively with zero IPTV app required:
+
+| Control | What It Does |
+| :--- | :--- |
+| **Folder Selector Checklist** | Lists all top-level and category folders inside `~/media/Movies` and `~/media/Series` (with proper Arabic ligature and RTL text shaping) so the admin can choose exact folders to show or hide on Smart TVs. |
+| **💾 Apply Selected Folders & Rescan Smart TV DLNA** | Saves your chosen folders to `~/.vod_dlna_folders.json`, updates `/etc/minidlna.conf`, rebuilds the DLNA index (`minidlnad -R`), and restarts `minidlna`. |
+
+---
+
+## 4. System Admin & Xtream API Credentials Card (`cred_card`)
 Manages your primary **System Admin** credentials (full access to Desktop GUI, Mobile Admin `:8095`, Web Player `:8093`, and IPTV `:8080`):
 
 | Control | What It Does |
@@ -18,7 +50,7 @@ Manages your primary **System Admin** credentials (full access to Desktop GUI, M
 
 ---
 
-## 2. IPTV-Only Viewer Accounts Card (`iu_card`)
+## 5. IPTV-Only Viewer Accounts Card (`iu_card`)
 Manages unlimited family and guest accounts (`~/.vod_iptv_users.json`) that can watch **IPTV (`:8080`)** and **Cinema Web Player (`:8093`)**, while remaining **blocked from Mobile Admin (`:8095`)**:
 
 | Control | What It Does |
@@ -33,7 +65,7 @@ Manages unlimited family and guest accounts (`~/.vod_iptv_users.json`) that can 
 
 ---
 
-## 3. Systemd Auto-Start on Boot Card (`boot_card`)
+## 6. Systemd Auto-Start on Boot Card (`boot_card`)
 Ensures your server survives reboots and runs 24/7 in the background:
 
 | Button | What It Does |
@@ -45,7 +77,7 @@ Ensures your server survives reboots and runs 24/7 in the background:
 
 ---
 
-## 4. Permanent Static IP Lock Card (`net_card`)
+## 7. Permanent Static IP Lock Card (`net_card`)
 
 | Button | What It Does |
 | :--- | :--- |
