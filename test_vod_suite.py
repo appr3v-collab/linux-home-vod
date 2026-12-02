@@ -113,7 +113,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
             op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 
             # System Admin login succeeds and renders Smart TV DLNA card
-            dash = op.open(f"{base}/?au=admin&ap=secret123").read().decode("utf-8")
+            dash = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
             self.assertIn("Smart TV DLNA Folders", dash)
 
             # Save DLNA folder selection
@@ -129,7 +129,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
     def test_5_xtream_api_folder_and_conn_limits(self):
         port = self._free_port()
         orig_xt = os.path.join(self.orig_home, "xtream_server.py")
-        xt_src = open(orig_xt, "r", encoding="utf-8").read().replace("PORT = 8080", f"PORT = {port}", 1)
+        xt_src = open(orig_xt, "r", encoding="utf-8").read().replace("PORT = 8080", f"PORT = {port}", 1).replace("MEDIA_DIR = os.path.expanduser('~/media')", f"MEDIA_DIR = {vod_addons.MEDIA_DIR!r}", 1)
         tmp_xt = os.path.join(self.tmp.name, "run_xt.py")
         open(tmp_xt, "w", encoding="utf-8").write(xt_src)
 
