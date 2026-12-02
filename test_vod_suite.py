@@ -67,7 +67,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         http.server.ThreadingHTTPServer = test_srv
         socket.socket = FakeProbeSocket
         try:
-            vod_addons.start_pro_cinema_player(lambda m: None)
+            vod_addons.start_pro_cinema_player(None, lambda m: None)
             time.sleep(0.35)
         finally:
             http.server.ThreadingHTTPServer = orig_srv
