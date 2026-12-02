@@ -1,4 +1,4 @@
-import subprocess, http.server, socketserver, urllib.parse, json, os, hashlib
+import datetime, subprocess, http.server, socketserver, urllib.parse, json, os, hashlib
 
 PORT = 8080
 SERVER_IP = "192.168.3.38"
@@ -17,7 +17,8 @@ def get_poster_url(rel_path, host_ip=SERVER_IP):
         return f"http://{host_ip}/media/.posters/{h}"
     return ""
 
-def scan_library(host_ip=SERVER_IP):
+def scan_library(host_ip=SERVER_IP, allowed_str=""):
+    allow_list = [x.strip().lower() for x in allowed_str.split(",") if x.strip()]
     movies, vod_cats, series_map, ep_map = [], {"Linux Movies": "1"}, {}, {}
     m_idx, c_idx, s_idx, e_idx = 1, 10, 1, 1
     for root, dirs, files in sorted(os.walk(MEDIA_DIR)):
@@ -28,6 +29,8 @@ def scan_library(host_ip=SERVER_IP):
                 continue
             full_path = os.path.join(root, file)
             rel_path = os.path.relpath(full_path, MEDIA_DIR)
+            if allow_list and not any(a in rel_path.lower() for a in allow_list):
+                continue
             parts = rel_path.split(os.sep)
             ext = os.path.splitext(file)[1].lstrip(".")
             title = os.path.splitext(file)[0]
@@ -112,7 +115,10 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         params = urllib.parse.parse_qs(parsed.query)
         action = params.get("action", [""])[0]
-        movies, cat_list, series_list, ep_map = scan_library(host_ip)
+        u_req_q = params.get("username", [USERNAME])[0]
+        p_req_q = params.get("password", [PASSWORD])[0]
+        u_rec = get_user_record(u_req_q, p_req_q) or {}
+        movies, cat_list, series_list, ep_map = scan_library(host_ip, u_rec.get("allowed", ""))
         live_streams = load_live_streams()
 
         if parsed.path.startswith("/live/"):

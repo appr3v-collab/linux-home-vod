@@ -626,9 +626,16 @@ def start_pro_cinema_player(ip, log_fn):
             if not iptv_accounts:
                 iptv_accounts = [{"user": "iptv", "pass": "vod1234"}]
             cookie_hdr = self.headers.get("Cookie", "")
+            import datetime as _dt
+            today_iso = _dt.date.today().isoformat()
             for acc in iptv_accounts:
+                exp_d = acc.get("expires", "").strip()
+                if exp_d and exp_d < today_iso:
+                    continue
                 t_acc = hashlib.sha256(f"{acc.get('user')}:{acc.get('pass')}:vod_iptv_only".encode()).hexdigest()[:24]
                 if f"vod_sess={t_acc}" in cookie_hdr:
+                    self._cur_user = acc.get("user", "iptv")
+                    self._allowed_folders = [x.strip().lower() for x in acc.get("allowed", "").split(",") if x.strip()]
                     return True
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
@@ -665,6 +672,27 @@ def start_pro_cinema_player(ip, log_fn):
             if self.check_web_auth() is not True:
                 return
             parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/api/sync":
+                qs_s = urllib.parse.parse_qs(parsed_u.query)
+                cur_u = getattr(self, "_cur_user", "admin")
+                st_f = os.path.join(HOME, ".vod_user_state.json")
+                st_all = _json.load(open(st_f, "r", encoding="utf-8")) if os.path.exists(st_f) else {}
+                u_st = st_all.setdefault(cur_u, {"pos": {}, "fav": []})
+                if "fav" in qs_s:
+                    fv = qs_s.get("fav", [""]).__getitem__(0)
+                    if fv in u_st["fav"]:
+                        u_st["fav"].remove(fv)
+                    elif fv:
+                        u_st["fav"].append(fv)
+                    _json.dump(st_all, open(st_f, "w", encoding="utf-8"), indent=2)
+                elif "k" in qs_s and "t" in qs_s:
+                    u_st["pos"][qs_s["k"][0]] = float(qs_s["t"][0])
+                    _json.dump(st_all, open(st_f, "w", encoding="utf-8"), indent=2)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(_json.dumps(u_st).encode("utf-8"))
+                return
             if parsed_u.path == "/logout":
                 self.send_response(302)
                 self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0")
@@ -766,10 +794,10 @@ def start_pro_cinema_player(ip, log_fn):
             cat_btns = "".join([f'<button class="catbtn" onclick="filterCat(\'{c}\')">{c}</button>' for c in sorted(cats)])
             if live_chs:
                 if "📺 Live TV" not in cat_btns:
-                    cat_btns = '<button class="catbtn" onclick="filterCat(\'📺 Live TV\')">📺 Live TV</button>' + cat_btns
+                    cat_btns = "<button class=catbtn onclick=filterCat('Live')>Live TV</button><button class=catbtn onclick=filterCat('Fav')>Favorites</button>" + cat_btns
                 live_cards_str = ""
                 for idx_lv, (lv_n, lv_u) in enumerate(live_chs):
-                    live_cards_str += f'<a class="card" data-cat="📺 Live TV" data-title="{lv_n.lower()}" href="/?live={idx_lv}"><div style="aspect-ratio:2/3;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;"><span style="background:#dc2626;color:#fff;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:99px;margin-bottom:8px;">● LIVE TV</span><span style="font-size:28px;">📺</span></div><div class="meta"><div style="color:#f8fafc;font-weight:bold;font-size:13px;">{lv_n}</div><div style="color:#38bdf8;font-size:11px;margin-top:2px;">Live Stream</div></div></a>'
+                    live_cards_str += f'<a class="card" data-cat="Live" data-title="{lv_n.lower()}" href="/?live={idx_lv}"><div style="aspect-ratio:2/3;background:linear-gradient(135deg,#0f172a,#1e3a8a);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px;text-align:center;"><span style="background:#dc2626;color:#fff;font-size:10px;font-weight:bold;padding:2px 7px;border-radius:99px;margin-bottom:8px;">● LIVE TV</span><span style="font-size:28px;">📺</span></div><div class="meta"><div style="color:#f8fafc;font-weight:bold;font-size:13px;">{lv_n}</div><div style="color:#38bdf8;font-size:11px;margin-top:2px;">Live Stream</div></div></a>'
                 cards_html = live_cards_str + cards_html
 
             html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2066,22 +2094,23 @@ def build_pro_settings_tab(tab_settings, app_ref):
     # 1. Credentials & Port Card
     cred_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     cred_card.pack(fill="x", pady=(10, 8))
-    ttk.Label(cred_card, text="Xtream Codes API Credentials & Server Port", style="Title.TLabel").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 10))
+    ttk.Label(cred_card, text="🔐 System Admin & Xtream API Credentials", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
 
     port_var = tk.StringVar(value=str(app_ref.cfg.get("port", "8080")))
     show_pw_var = tk.BooleanVar(value=False)
 
-    ttk.Label(cred_card, text="Username:").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=4)
-    ttk.Entry(cred_card, textvariable=app_ref.user_var, width=22).grid(row=1, column=1, sticky="w", pady=4)
+    c_row1 = ttk.Frame(cred_card, style="Card.TFrame")
+    c_row1.pack(fill="x", pady=(0, 8))
 
-    ttk.Label(cred_card, text="API Port:").grid(row=1, column=2, sticky="e", padx=(16, 8), pady=4)
-    ttk.Entry(cred_card, textvariable=port_var, width=10).grid(row=1, column=3, sticky="w", pady=4)
+    ttk.Label(c_row1, text="Admin User:").pack(side="left", padx=(0, 4))
+    ttk.Entry(c_row1, textvariable=app_ref.user_var, width=15).pack(side="left", padx=(0, 10))
 
-    ttk.Label(cred_card, text="Password:").grid(row=2, column=0, sticky="w", padx=(0, 8), pady=4)
-    pw_entry = ttk.Entry(cred_card, textvariable=app_ref.pass_var, width=22, show="*")
-    pw_entry.grid(row=2, column=1, sticky="w", pady=4)
+    ttk.Label(c_row1, text="Password:").pack(side="left", padx=(0, 4))
+    pw_entry = ttk.Entry(c_row1, textvariable=app_ref.pass_var, width=16, show="*")
+    pw_entry.pack(side="left", padx=(0, 6))
 
     def toggle_pw():
+        show_pw_var.set(not show_pw_var.get())
         pw_entry.configure(show="" if show_pw_var.get() else "*")
 
     def gen_pw():
@@ -2094,10 +2123,11 @@ def build_pro_settings_tab(tab_settings, app_ref):
         pw_entry.configure(show="")
         app_ref.log(f"[SETTINGS] Generated new strong password: {rnd}")
 
-    pw_opts = ttk.Frame(cred_card, style="Card.TFrame")
-    pw_opts.grid(row=2, column=2, columnspan=2, sticky="w", padx=(12, 0))
-    tk.Checkbutton(pw_opts, text="Show", variable=show_pw_var, command=toggle_pw, bg="#1e293b", fg="#f8fafc", selectcolor="#0f172a", activebackground="#1e293b").pack(side="left", padx=(0, 6))
-    ttk.Button(pw_opts, text="🎲 Generate Strong Password", command=gen_pw).pack(side="left")
+    ttk.Button(c_row1, text="👁", command=toggle_pw, width=3).pack(side="left", padx=(0, 4))
+    ttk.Button(c_row1, text="🎲 Gen", command=gen_pw, width=7).pack(side="left", padx=(0, 12))
+
+    ttk.Label(c_row1, text="API Port:").pack(side="left", padx=(0, 4))
+    ttk.Entry(c_row1, textvariable=port_var, width=7).pack(side="left")
 
     def install_web_player_boot():
         daemon_py = os.path.join(HOME, "web_player_daemon.py")
@@ -2156,43 +2186,66 @@ WantedBy=multi-user.target
         if p_str != "8080":
             apply_custom_port(p_str, os.path.join(HOME, "xtream_server.py"), app_ref.log, app_ref.start_all)
 
-    ttk.Button(cred_card, text="💾 Save Credentials, Port & Restart API", command=save_all_creds).grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+    def copy_admin_info():
+        lan_ip = app_ref.ip_var.get()
+        p_cur = port_var.get().strip()
+        msg = f"Home VOD Admin\nIPTV API: http://{lan_ip}:{p_cur}\nMobile Admin: http://{lan_ip}:8095\nUser: {app_ref.user_var.get()}\nPass: {app_ref.pass_var.get()}"
+        app_ref.root.clipboard_clear()
+        app_ref.root.clipboard_append(msg)
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast("Copied Admin Credentials!")
 
-    # Multi-User IPTV-Only Viewer Accounts Card
+    c_row2 = ttk.Frame(cred_card, style="Card.TFrame")
+    c_row2.pack(fill="x")
+    ttk.Button(c_row2, text="💾 Save Credentials & Restart API", command=save_all_creds, width=28, style="Success.TButton").pack(side="left", padx=(0, 6))
+    ttk.Button(c_row2, text="📋 Copy Admin Login", command=copy_admin_info, width=18, style="Accent.TButton").pack(side="left")
+
+    # Multi-User IPTV-Only Viewer Accounts Card (Expiration + Folder Restrictions + QR Invite)
     iptv_f = os.path.join(HOME, ".vod_iptv_users.json")
     if not os.path.exists(iptv_f):
-        _json.dump([{"user": "iptv", "pass": "vod1234", "note": "Default IPTV"}], open(iptv_f, "w", encoding="utf-8"), indent=2)
+        _json.dump([{"user": "iptv", "pass": "vod1234", "note": "Default IPTV", "expires": "", "allowed": ""}], open(iptv_f, "w", encoding="utf-8"), indent=2)
 
     iu_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     iu_card.pack(fill="x", pady=8)
-    ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Stream & Web Player Only — No Admin Access)", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
+    ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Expiration Dates, Folder Permissions & QR Invites)", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
 
     iu_row = ttk.Frame(iu_card, style="Card.TFrame")
-    iu_row.pack(fill="x", pady=(0, 8))
+    iu_row.pack(fill="x", pady=(0, 4))
 
     app_ref.iptv_user_var = tk.StringVar()
     app_ref.iptv_pass_var = tk.StringVar()
-    app_ref.iptv_note_var = tk.StringVar(value="Family / Guest")
+    app_ref.iptv_note_var = tk.StringVar(value="Family")
+    app_ref.iptv_exp_var = tk.StringVar()
+    app_ref.iptv_allow_var = tk.StringVar()
 
-    ttk.Label(iu_row, text="Username:").pack(side="left", padx=(0, 4))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_user_var, width=13).pack(side="left", padx=(0, 8))
+    ttk.Label(iu_row, text="User:").pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_user_var, width=11).pack(side="left", padx=(0, 6))
 
-    ttk.Label(iu_row, text="Password:").pack(side="left", padx=(0, 4))
-    ip_entry = ttk.Entry(iu_row, textvariable=app_ref.iptv_pass_var, width=13)
-    ip_entry.pack(side="left", padx=(0, 8))
+    ttk.Label(iu_row, text="Pass:").pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_pass_var, width=11).pack(side="left", padx=(0, 6))
 
-    ttk.Label(iu_row, text="Label:").pack(side="left", padx=(0, 4))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_note_var, width=15).pack(side="left", padx=(0, 8))
+    ttk.Label(iu_row, text="Note:").pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_note_var, width=11).pack(side="left", padx=(0, 6))
 
-    u_cols = ("user", "pass", "note")
+    ttk.Label(iu_row, text="Expires:").pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=11).pack(side="left", padx=(0, 6))
+
+    ttk.Label(iu_row, text="Folders:").pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_allow_var, width=13).pack(side="left", padx=(0, 6))
+
+    u_cols = ("user", "pass", "note", "expires", "allowed")
     utree = ttk.Treeview(iu_card, columns=u_cols, show="headings", height=4)
     utree.heading("user", text="Username")
     utree.heading("pass", text="Password")
-    utree.heading("note", text="Label / Device Note")
-    utree.column("user", width=150)
-    utree.column("pass", width=150)
-    utree.column("note", width=260)
-    utree.pack(fill="x", pady=(0, 6))
+    utree.heading("note", text="Label")
+    utree.heading("expires", text="Expires (YYYY-MM-DD)")
+    utree.heading("allowed", text="Allowed Folders (Blank=All)")
+    utree.column("user", width=110)
+    utree.column("pass", width=110)
+    utree.column("note", width=120)
+    utree.column("expires", width=130)
+    utree.column("allowed", width=180)
+    utree.pack(fill="x", pady=(4, 6))
 
     def refresh_iptv_users():
         for item in utree.get_children():
@@ -2203,7 +2256,7 @@ WantedBy=multi-user.target
             ulist = []
         for idx_u, entry in enumerate(ulist):
             tag = "even" if idx_u % 2 else "odd"
-            utree.insert("", tk.END, values=(entry.get("user", ""), entry.get("pass", ""), entry.get("note", "")), tags=(tag,))
+            utree.insert("", tk.END, values=(entry.get("user", ""), entry.get("pass", ""), entry.get("note", ""), entry.get("expires", "") or "Never", entry.get("allowed", "") or "All"), tags=(tag,))
 
     def gen_ip_pass():
         import secrets, string
@@ -2214,44 +2267,36 @@ WantedBy=multi-user.target
         u_new = app_ref.iptv_user_var.get().strip()
         p_new = app_ref.iptv_pass_var.get().strip()
         n_new = app_ref.iptv_note_var.get().strip() or "Viewer"
+        e_new = app_ref.iptv_exp_var.get().strip()
+        a_new = app_ref.iptv_allow_var.get().strip()
         if not u_new or not p_new:
-            messagebox.showwarning("Missing Info", "Enter both a username and password for the new IPTV viewer.")
+            messagebox.showwarning("Missing Info", "Enter both a username and password.")
             return
         try:
             ulist = _json.load(open(iptv_f, "r", encoding="utf-8"))
         except Exception:
             ulist = []
         ulist = [x for x in ulist if x.get("user") != u_new]
-        ulist.append({"user": u_new, "pass": p_new, "note": n_new})
+        ulist.append({"user": u_new, "pass": p_new, "note": n_new, "expires": e_new, "allowed": a_new})
         _json.dump(ulist, open(iptv_f, "w", encoding="utf-8"), indent=2)
         app_ref.iptv_user_var.set("")
         app_ref.iptv_pass_var.set("")
         refresh_iptv_users()
-        app_ref.log(f"[IPTV USERS] Added/Updated viewer '{u_new}' ({n_new})")
-        if hasattr(app_ref, "show_toast"):
-            app_ref.show_toast(f"Saved IPTV User: {u_new}")
+        app_ref.log(f"[IPTV USERS] Saved '{u_new}' (Expires: {e_new or 'Never'}, Folders: {a_new or 'All'})")
 
     def delete_selected_iptv_user():
         sel = utree.selection()
         if not sel:
-            messagebox.showinfo("Select User", "Select a viewer row to delete.")
             return
         u_del = str(utree.item(sel.__getitem__(0)).__getitem__("values").__getitem__(0))
-        try:
-            ulist = [x for x in _json.load(open(iptv_f, "r", encoding="utf-8")) if x.get("user") != u_del]
-        except Exception:
-            ulist = []
+        ulist = [x for x in _json.load(open(iptv_f, "r", encoding="utf-8")) if x.get("user") != u_del]
         _json.dump(ulist, open(iptv_f, "w", encoding="utf-8"), indent=2)
         refresh_iptv_users()
-        app_ref.log(f"[IPTV USERS] Deleted viewer '{u_del}'")
 
     def copy_selected_iptv_invite():
-        sel = utree.selection()
+        sel = utree.selection() or (utree.get_children()[:1])
         if not sel:
-            items = utree.get_children()
-            if not items:
-                return
-            sel = (items.__getitem__(0),)
+            return
         vals = utree.item(sel.__getitem__(0)).__getitem__("values")
         u_cur, p_cur = str(vals.__getitem__(0)), str(vals.__getitem__(1))
         lan_ip = app_ref.ip_var.get()
@@ -2261,14 +2306,23 @@ WantedBy=multi-user.target
         if hasattr(app_ref, "show_toast"):
             app_ref.show_toast(f"Copied login for {u_cur}!")
 
-    ttk.Button(iu_row, text="🎲 Gen", command=gen_ip_pass, width=7).pack(side="left", padx=(0, 4))
-    ttk.Button(iu_row, text="➕ Add User", command=add_iptv_user, width=12, style="Success.TButton").pack(side="left")
+    def show_user_qr():
+        sel = utree.selection() or (utree.get_children()[:1])
+        if not sel:
+            return
+        vals = utree.item(sel.__getitem__(0)).__getitem__("values")
+        show_qr_popup(app_ref.root, app_ref.ip_var.get(), str(vals.__getitem__(0)), str(vals.__getitem__(1)))
+
+    ttk.Button(iu_row, text="🎲", command=gen_ip_pass, width=3).pack(side="left", padx=(0, 3))
+    ttk.Button(iu_row, text="➕ Save", command=add_iptv_user, width=8, style="Success.TButton").pack(side="left")
 
     u_act_row = ttk.Frame(iu_card, style="Card.TFrame")
     u_act_row.pack(fill="x")
-    ttk.Button(u_act_row, text="📋 Copy Selected Login", command=copy_selected_iptv_invite, width=20, style="Accent.TButton").pack(side="left", padx=(0, 6))
-    ttk.Button(u_act_row, text="🗑 Delete Selected User", command=delete_selected_iptv_user, width=20, style="Danger.TButton").pack(side="left", padx=(0, 6))
-    ttk.Button(u_act_row, text="↻ Refresh List", command=refresh_iptv_users, width=14).pack(side="left")
+    ttk.Button(u_act_row, text="📋 Copy Login", command=copy_selected_iptv_invite, width=15, style="Accent.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(u_act_row, text="📱 QR Invite", command=show_user_qr, width=14, style="Success.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(u_act_row, text="🗑 Delete User", command=delete_selected_iptv_user, width=14, style="Danger.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(u_act_row, text="↻ Refresh", command=refresh_iptv_users, width=11).pack(side="left")
+    refresh_iptv_users()
     refresh_iptv_users()
 
     # 2. Systemd Auto-Boot Card with Live Status
@@ -3514,6 +3568,28 @@ def attach_studio_chrome(app_ref):
 
     poll_top_header()
 
+def check_live_streams_health_bg():
+    def _run():
+        m3u_f = os.path.join(HOME, "live_channels.m3u")
+        out_f = os.path.join(HOME, ".vod_live_health.json")
+        if not os.path.exists(m3u_f):
+            return
+        res = {}
+        for ln in open(m3u_f, "r", encoding="utf-8", errors="replace"):
+            u = ln.strip()
+            if u.startswith("http"):
+                try:
+                    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        res[u] = (r.status == 200)
+                except Exception:
+                    res[u] = False
+        try:
+            _json.dump(res, open(out_f, "w", encoding="utf-8"), indent=2)
+        except Exception:
+            pass
+    threading.Thread(target=_run, daemon=True).start()
+
 _admin_web_started = False
 
 def start_mobile_admin_dashboard(log_fn=print):
@@ -3725,17 +3801,22 @@ def start_mobile_admin_dashboard(log_fn=print):
                             for n_c, u_c in chs:
                                 mf.write(f"#EXTINF:-1,{n_c}\n{u_c}\n")
                         banner = f"🗑 Removed channel '{removed.__getitem__(0)}'!"
+            elif act == "checktv":
+                check_live_streams_health_bg()
+                banner = "🩺 Checking Live TV stream health in background — refresh in 3 seconds!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
                 in_new = qs.get("inote", [""]).__getitem__(0).strip() or "Viewer"
+                iexp_new = qs.get("iexp", [""]).__getitem__(0).strip()
+                iall_new = qs.get("iall", [""]).__getitem__(0).strip()
                 if iu_new and ip_new:
                     uf_p = os.path.join(HOME, ".vod_iptv_users.json")
                     ulist = _json.load(open(uf_p, "r", encoding="utf-8")) if os.path.exists(uf_p) else []
                     ulist = [x for x in ulist if x.get("user") != iu_new]
-                    ulist.append({"user": iu_new, "pass": ip_new, "note": in_new})
+                    ulist.append({"user": iu_new, "pass": ip_new, "note": in_new, "expires": iexp_new, "allowed": iall_new})
                     _json.dump(ulist, open(uf_p, "w", encoding="utf-8"), indent=2)
-                    banner = f"👤 Saved IPTV-Only account '{iu_new}' ({in_new})!"
+                    banner = f"👤 Saved IPTV account '{iu_new}' (Exp: {iexp_new or 'Never'}, Folders: {iall_new or 'All'})!"
             elif act == "deliptv":
                 del_u = qs.get("u", [""]).__getitem__(0).strip()
                 uf_p = os.path.join(HOME, ".vod_iptv_users.json")
@@ -3839,7 +3920,9 @@ def start_mobile_admin_dashboard(log_fn=print):
                     s = ln.strip()
                     if s.startswith("#EXTINF:"): cn = s.split(",")[-1].strip()
                     elif s.startswith("http"):
-                        tv_rows.append(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #334155;font-size:12px;"><span>📺 <b>{cn}</b></span><a href="/?act=deltv&idx={c_idx}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div>')
+                        h_map = _json.load(open(os.path.join(HOME, ".vod_live_health.json"))) if os.path.exists(os.path.join(HOME, ".vod_live_health.json")) else {}
+                        st_dot = "🟢" if h_map.get(s) is True else ("🔴" if h_map.get(s) is False else "⚪")
+                        tv_rows.append(f'<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #334155;font-size:12px;"><span>{st_dot} <b>{cn}</b></span><a href="/?act=deltv&idx={c_idx}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div>')
                         c_idx += 1
 
             host_only = self.headers.get("Host", "100.115.72.123").split(":", 1).__getitem__(0)
@@ -3918,7 +4001,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input type="text" placeholder="Search movies, series or audio..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.mitem').forEach(e=>e.style.display=e.dataset.n.includes(q)?'flex':'none')">
             <div style="max-height:280px;overflow-y:auto;margin-top:6px;">{"".join(media_rows) or '<p style="color:#94a3b8;">No media files found.</p>'}</div></div>
 
-            <div class="card"><h3>📺 Remote Live TV Channels ({len(tv_rows)})</h3>
+            <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;">📺 Remote Live TV ({len(tv_rows)})</h3><a href="/?act=checktv" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🩺 Check Health</a></div>
             <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addtv">
             <input name="cname" placeholder="Channel Name (e.g. Al Jazeera Live)" required>
             <input name="curl" placeholder="Stream URL (http://...m3u8)" required>
@@ -3930,9 +4013,11 @@ def start_mobile_admin_dashboard(log_fn=print):
             <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addiptv">
             <input name="iu" placeholder="New IPTV Username (e.g. family)" required>
             <input name="ipw" placeholder="Password" required>
-            <input name="inote" placeholder="Label / Note (e.g. Living Room TV)">
+            <input name="inote" placeholder="Label / Note (e.g. Kids Room)">
+            <input name="iexp" placeholder="Expiry Date YYYY-MM-DD (optional)">
+            <input name="iall" placeholder="Allowed Folders (e.g. Kids,Movies — blank=All)">
             <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">➕ Add / Update IPTV User</button></form>
-            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">({x.get("note","Viewer")})</span></span><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
+            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><a target="_blank" href="https://qrserver.com{urllib.parse.quote(f"http://{host_only}:8080/get.php?username={x.get('user')}&password={x.get('pass')}&type=m3u_plus")}" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">📱 QR</a><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
 
             <div class="card"><h3>🔐 System Admin Credentials (Full Control)</h3>
             <form method="GET" action="/"><input type="hidden" name="act" value="chpass">
