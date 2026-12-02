@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-import os, json, tempfile, unittest, threading, urllib.request, urllib.error, http.cookiejar
-from http.server import ThreadingHTTPServer
+import os, json, tempfile, unittest, threading, urllib.request, urllib.error, http.cookiejar, socket, time
 import vod_addons
-
-class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 class TestVODSecurityAndLimits(unittest.TestCase):
     def setUp(self):
@@ -56,41 +51,44 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         self.assertTrue(vod_addons.check_web_conn_limit("unlim_dev", "192.168.1.11")[0])
 
     def test_http_admin_login_and_folder_restrictions(self):
-        # Extract ProCinemaHandler via a lightweight server test
-        cj_admin = http.cookiejar.CookieJar()
-        op_admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_admin))
-
-        # Start real Cinema Pro server on ephemeral free port
-        import socket
         s = socket.socket()
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
         s.close()
 
-        # Spin up ProCinemaHandler using start_pro_cinema_player
-        t = threading.Thread(target=vod_addons.start_pro_cinema_player, args=(lambda m: None, port), daemon=True)
-        t.start()
-        import time
-        time.sleep(0.4)
+        orig_srv = vod_addons.ThreadingHTTPServer
+        orig_sock = socket.socket
+        class FakeProbeSocket(orig_sock):
+            def connect_ex(self, addr):
+                return 111
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons.ThreadingHTTPServer = test_srv
+        socket.socket = FakeProbeSocket
+        try:
+            vod_addons.start_pro_cinema_player(lambda m: None)
+            time.sleep(0.35)
+        finally:
+            vod_addons.ThreadingHTTPServer = orig_srv
+            socket.socket = orig_sock
 
         base = f"http://127.0.0.1:{port}"
-        # 1. Admin login sets cookie and sees both Movies and Series
+        cj_admin = http.cookiejar.CookieJar()
+        op_admin = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_admin))
         html_admin = op_admin.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
         self.assertIn("AllowedFilm", html_admin)
         self.assertIn("RestrictedShow", html_admin)
 
-        # 2. Viewer with allowed="Movies" sees AllowedFilm but NOT RestrictedShow
         cj_user = http.cookiejar.CookieJar()
         op_user = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj_user))
         html_user = op_user.open(f"{base}/?u=one_dev&p=123").read().decode("utf-8")
         self.assertIn("AllowedFilm", html_user)
         self.assertNotIn("RestrictedShow", html_user)
 
-        # 3. Direct URL play of Series is blocked with Access Restricted
         html_tamper = op_user.open(f"{base}/?play=Series/RestrictedShow.mp4").read().decode("utf-8")
         self.assertIn("Access Restricted", html_tamper)
 
-        # 4. Second IP for one_dev (max_conn=1) gets HTTP 429
         req_2nd = urllib.request.Request(f"{base}/", headers={"X-Forwarded-For": "10.99.99.2"})
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             op_user.open(req_2nd)
