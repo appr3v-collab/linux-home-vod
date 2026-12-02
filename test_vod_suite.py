@@ -68,7 +68,7 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         s.close()
 
         # Spin up ProCinemaHandler using start_pro_cinema_player
-        t = threading.Thread(target=vod_addons.start_pro_cinema_player, args=(port,), daemon=True)
+        t = threading.Thread(target=vod_addons.start_pro_cinema_player, args=(lambda m: None, port), daemon=True)
         t.start()
         import time
         time.sleep(0.4)
