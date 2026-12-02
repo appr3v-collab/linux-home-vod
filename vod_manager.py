@@ -317,6 +317,68 @@ class VODControlPanel:
 
         ttk.Button(cred_card, text="💾 Save Credentials & Restart API", command=self.save_credentials).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
+        iptv_f = os.path.join(HOME, ".vod_iptv_user.json")
+        cur_iu, cur_ip = "iptv", "vod1234"
+        if os.path.exists(iptv_f):
+            try:
+                d_iu = json.load(open(iptv_f, "r", encoding="utf-8"))
+                cur_iu = d_iu.get("user", "iptv")
+                cur_ip = d_iu.get("pass", "vod1234")
+            except Exception:
+                pass
+
+        iu_card = ttk.Frame(self.tab_settings, style="Card.TFrame", padding=14)
+        iu_card.pack(fill="x", pady=8)
+        ttk.Label(iu_card, text="👤 IPTV-Only Viewer Account (Stream & Web Player Only — No Admin Access)", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
+
+        iu_row = ttk.Frame(iu_card, style="Card.TFrame")
+        iu_row.pack(fill="x")
+
+        self.iptv_user_var = tk.StringVar(value=cur_iu)
+        self.iptv_pass_var = tk.StringVar(value=cur_ip)
+
+        ttk.Label(iu_row, text="IPTV Username:").pack(side="left", padx=(0, 6))
+        ttk.Entry(iu_row, textvariable=self.iptv_user_var, width=15).pack(side="left", padx=(0, 14))
+
+        ttk.Label(iu_row, text="IPTV Password:").pack(side="left", padx=(0, 6))
+        ip_entry = ttk.Entry(iu_row, textvariable=self.iptv_pass_var, width=16, show="*")
+        ip_entry.pack(side="left", padx=(0, 6))
+
+        def toggle_ip_vis():
+            ip_entry.configure(show="" if ip_entry.cget("show") == "*" else "*")
+
+        def gen_ip_pass():
+            import secrets, string
+            alphabet = string.ascii_letters + string.digits
+            self.iptv_pass_var.set("".join(secrets.choice(alphabet) for _ in range(10)))
+            ip_entry.configure(show="")
+
+        def save_iptv_user():
+            u_new = self.iptv_user_var.get().strip() or "iptv"
+            p_new = self.iptv_pass_var.get().strip() or "vod1234"
+            with open(iptv_f, "w", encoding="utf-8") as f_out:
+                json.dump({"user": u_new, "pass": p_new}, f_out, indent=2)
+            self.log(f"[IPTV USER] Saved IPTV-Only account: {u_new} / {p_new}")
+            if hasattr(self, "show_toast"):
+                self.show_toast(f"Saved IPTV User: {u_new}")
+            else:
+                messagebox.showinfo("Saved", f"IPTV-Only Viewer updated to:\nUser: {u_new}\nPass: {p_new}")
+
+        def copy_iptv_invite():
+            u_cur = self.iptv_user_var.get().strip()
+            p_cur = self.iptv_pass_var.get().strip()
+            lan_ip = self.ip_var.get()
+            msg = f"Home VOD IPTV Login\nLAN URL: http://{lan_ip}:8080\nWeb Player: http://{lan_ip}:8093\nUsername: {u_cur}\nPassword: {p_cur}"
+            self.root.clipboard_clear()
+            self.root.clipboard_append(msg)
+            if hasattr(self, "show_toast"):
+                self.show_toast("Copied IPTV Viewer Login Details!")
+
+        ttk.Button(iu_row, text="👁", command=toggle_ip_vis, width=3).pack(side="left", padx=(0, 4))
+        ttk.Button(iu_row, text="🎲 Gen", command=gen_ip_pass, width=7).pack(side="left", padx=(0, 6))
+        ttk.Button(iu_row, text="💾 Save IPTV User", command=save_iptv_user, width=16, style="Success.TButton").pack(side="left", padx=(0, 4))
+        ttk.Button(iu_row, text="📋 Copy Login", command=copy_iptv_invite, width=13, style="Accent.TButton").pack(side="left")
+
         boot_card = ttk.Frame(self.tab_settings, style="Card.TFrame", padding=14)
         boot_card.pack(fill="x", pady=8)
         ttk.Label(boot_card, text="Systemd Auto-Start on Boot", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
