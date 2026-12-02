@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-import os, sys, json, tempfile, unittest, urllib.request, urllib.error, http.cookiejar, socket, time, socketserver, subprocess
+import os, sys, json, tempfile, unittest, urllib.request, urllib.error, http.cookiejar, socket, time, socketserver, subprocess, tarfile
 from unittest.mock import patch, MagicMock
 import vod_addons
+import nightly_maintenance
 
-class TestVODSecurityAndLimits(unittest.TestCase):
+class TestVODFullSuite(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.orig_home = vod_addons.HOME
@@ -16,12 +17,16 @@ class TestVODSecurityAndLimits(unittest.TestCase):
         os.makedirs(os.path.join(vod_addons.MEDIA_DIR, "Series"), exist_ok=True)
         os.makedirs(vod_addons.POSTER_DIR, exist_ok=True)
         open(os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.mp4"), "wb").write(b"00")
+        open(os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.srt"), "w", encoding="utf-8").write(
+            "1\n00:00:01,500 --> 00:00:04,000\nمرحبا بكم في السينما\n"
+        )
         open(os.path.join(vod_addons.MEDIA_DIR, "Series", "RestrictedShow.mp4"), "wb").write(b"00")
 
         open(os.path.join(self.tmp.name, "xtream_server.py"), "w").write('USERNAME = "admin"\nPASSWORD = "secret123"\n')
         json.dump([
             {"user": "one_dev", "pass": "123", "allowed": "Movies", "max_conn": 1},
             {"user": "unlim_dev", "pass": "123", "allowed": "", "max_conn": 0},
+            {"user": "expired_u", "pass": "123", "allowed": "", "expires": "2020-01-01", "max_conn": 2},
         ], open(os.path.join(self.tmp.name, ".vod_iptv_users.json"), "w"))
 
     def tearDown(self):
@@ -112,24 +117,24 @@ class TestVODSecurityAndLimits(unittest.TestCase):
             cj = http.cookiejar.CookieJar()
             op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
 
-            # System Admin login succeeds and renders Smart TV DLNA card
             dash = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
             self.assertIn("Smart TV DLNA Folders", dash)
 
-            # Save DLNA folder selection
             op.open(f"{base}/?act=dlna_save&dlna_f=Movies").read()
             saved_dlna = json.load(open(os.path.join(self.tmp.name, ".vod_dlna_folders.json")))
             self.assertEqual(saved_dlna, ["Movies"])
 
-            # Security clear resets banned IPs and active sessions
             json.dump({"1.2.3.4": {"ban_until": time.time() + 900}}, open(os.path.join(self.tmp.name, ".vod_security.json"), "w"))
             op.open(f"{base}/?act=sec_clear").read()
             self.assertEqual(json.load(open(os.path.join(self.tmp.name, ".vod_security.json"))), {})
 
-    def test_5_xtream_api_folder_and_conn_limits(self):
+
+    def test_5_xtream_api_folders_limits_and_expiration(self):
         port = self._free_port()
         orig_xt = os.path.join(self.orig_home, "xtream_server.py")
-        xt_src = open(orig_xt, "r", encoding="utf-8").read().replace("PORT = 8080", f"PORT = {port}", 1).replace("MEDIA_DIR = os.path.expanduser('~/media')", f"MEDIA_DIR = {vod_addons.MEDIA_DIR!r}", 1)
+        xt_src = (open(orig_xt, "r", encoding="utf-8").read()
+                  .replace("PORT = 8080", f"PORT = {port}", 1)
+                  .replace("MEDIA_DIR = os.path.expanduser('~/media')", f"MEDIA_DIR = {vod_addons.MEDIA_DIR!r}", 1))
         tmp_xt = os.path.join(self.tmp.name, "run_xt.py")
         open(tmp_xt, "w", encoding="utf-8").write(xt_src)
 
@@ -147,9 +152,67 @@ class TestVODSecurityAndLimits(unittest.TestCase):
             names = [v.get("name", "") for v in vods]
             self.assertTrue(any("AllowedFilm" in n for n in names))
             self.assertFalse(any("RestrictedShow" in n for n in names))
+
+            exp_info = json.loads(urllib.request.urlopen(f"{base}/player_api.php?username=expired_u&password=123").read().decode("utf-8"))
+            self.assertEqual(exp_info["user_info"]["auth"], 0)
         finally:
             proc.terminate()
             proc.wait(timeout=3)
+
+    def test_6_watch_sync_and_webvtt_subtitles(self):
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=unlim_dev&p=123").read()
+
+            op.open(f"{base}/api/sync?k=film1&t=142.5").read()
+            st = json.loads(op.open(f"{base}/api/sync?fav=Movies/AllowedFilm.mp4").read().decode("utf-8"))
+            self.assertAlmostEqual(st["pos"]["film1"], 142.5)
+            self.assertIn("Movies/AllowedFilm.mp4", st["fav"])
+
+            vtt = op.open(f"{base}/sub?p=Movies/AllowedFilm.mp4").read().decode("utf-8")
+            self.assertIn("WEBVTT", vtt)
+            self.assertIn("00:00:01.500 --> 00:00:04.000", vtt)
+            self.assertIn("مرحبا بكم في السينما", vtt)
+
+    def test_7_nightly_maintenance_backup_rotation(self):
+        orig_nh = nightly_maintenance.HOME
+        orig_nm = nightly_maintenance.MEDIA_DIR
+        orig_np = nightly_maintenance.POSTER_DIR
+        orig_nb = nightly_maintenance.BKP_DIR
+        try:
+            nightly_maintenance.HOME = self.tmp.name
+            nightly_maintenance.MEDIA_DIR = vod_addons.MEDIA_DIR
+            nightly_maintenance.POSTER_DIR = vod_addons.POSTER_DIR
+            nightly_maintenance.BKP_DIR = os.path.join(self.tmp.name, "vod_backups")
+            os.makedirs(nightly_maintenance.BKP_DIR, exist_ok=True)
+            for i in range(12):
+                open(os.path.join(nightly_maintenance.BKP_DIR, f"vod_auto_2025010{i:02d}_000000.tar.gz"), "wb").write(b"123")
+
+            with patch("urllib.request.urlretrieve"), patch("subprocess.run"):
+                nightly_maintenance.run_nightly()
+
+            snaps = [f for f in os.listdir(nightly_maintenance.BKP_DIR) if f.endswith(".tar.gz")]
+            self.assertEqual(len(snaps), 10)
+            newest = os.path.join(nightly_maintenance.BKP_DIR, sorted(snaps)[-1])
+            with tarfile.open(newest, "r:gz") as tf:
+                self.assertIn(".vod_iptv_users.json", tf.getnames())
+        finally:
+            nightly_maintenance.HOME = orig_nh
+            nightly_maintenance.MEDIA_DIR = orig_nm
+            nightly_maintenance.POSTER_DIR = orig_np
+            nightly_maintenance.BKP_DIR = orig_nb
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
