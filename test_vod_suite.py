@@ -181,7 +181,7 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertAlmostEqual(st["pos"]["film1"], 142.5)
             self.assertIn("Movies/AllowedFilm.mp4", st["fav"])
 
-            vtt = op.open(f"{base}/api/sub?v=Movies/AllowedFilm.mp4").read().decode("utf-8")
+            vtt = op.open(f"{base}/sub.vtt?f=Movies/AllowedFilm.mp4").read().decode("utf-8")
             self.assertIn("WEBVTT", vtt)
             self.assertIn("00:00:01.500 --> 00:00:04.000", vtt)
             self.assertIn("مرحبا بكم في السينما", vtt)
