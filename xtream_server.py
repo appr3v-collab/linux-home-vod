@@ -113,6 +113,23 @@ class XtreamHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         host_ip = self.headers.get("Host", SERVER_IP).split(":", 1)[0]
         parsed = urllib.parse.urlparse(self.path)
+        try:
+            _qs_u = urllib.parse.parse_qs(parsed.query).get("username", [""])[0]
+            if not _qs_u:
+                _parts_u = [x for x in parsed.path.split("/") if x]
+                if len(_parts_u) >= 3 and _parts_u[0] in ("live", "movie", "series"):
+                    _qs_u = _parts_u[1]
+            if _qs_u:
+                _ipu_f = os.path.expanduser("~/.vod_ip_users.json")
+                _ipu_d = json.load(open(_ipu_f, "r", encoding="utf-8")) if os.path.exists(_ipu_f) else {}
+                _real_ip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
+                if _real_ip == "127.0.0.1":
+                    _real_ip = SERVER_IP
+                _ipu_d[_real_ip] = _qs_u
+                _ipu_d[self.client_address[0]] = _qs_u
+                json.dump(_ipu_d, open(_ipu_f, "w", encoding="utf-8"), indent=2)
+        except Exception:
+            pass
         params = urllib.parse.parse_qs(parsed.query)
         action = params.get("action", [""])[0]
         u_req_q = params.get("username", [USERNAME])[0]

@@ -7,6 +7,72 @@ import qrcode
 from PIL import ImageTk
 
 HOME = os.path.expanduser("~")
+
+def check_login_guard(ip_addr, svc_name, username="", success=None):
+    sec_f = os.path.join(HOME, ".vod_security.json")
+    log_f = os.path.join(HOME, "vod_security.log")
+    now_t = time.time()
+    try:
+        data = _json.load(open(sec_f, "r", encoding="utf-8")) if os.path.exists(sec_f) else {}
+    except Exception:
+        data = {}
+    rec = data.get(ip_addr, {"fails": [], "ban_until": 0})
+    rec["fails"] = [t for t in rec.get("fails", []) if (now_t - t) < 600]
+    if success is True:
+        rec = {"fails": [], "ban_until": 0}
+        data[ip_addr] = rec
+        _json.dump(data, open(sec_f, "w", encoding="utf-8"), indent=2)
+        return True, 0
+    if rec.get("ban_until", 0) > now_t:
+        return False, int(rec["ban_until"] - now_t)
+    if success is False:
+        rec["fails"].append(now_t)
+        ts_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        if len(rec["fails"]) >= 5:
+            rec["ban_until"] = now_t + 900
+            with open(log_f, "a", encoding="utf-8") as lf:
+                lf.write(f"[{ts_str}] [LOCKOUT 15m] {svc_name} IP={ip_addr} user={username}\n")
+        else:
+            with open(log_f, "a", encoding="utf-8") as lf:
+                lf.write(f"[{ts_str}] [FAILED LOGIN {len(rec['fails'])}/5] {svc_name} IP={ip_addr} user={username}\n")
+        data[ip_addr] = rec
+        _json.dump(data, open(sec_f, "w", encoding="utf-8"), indent=2)
+    return True, 0
+
+def check_web_conn_limit(username, client_ip):
+    if not username or username == "admin":
+        return True, 0
+    iptv_f = os.path.join(HOME, ".vod_iptv_users.json")
+    max_n = 2
+    found_acc = False
+    if os.path.exists(iptv_f):
+        try:
+            for acc in _json.load(open(iptv_f, "r", encoding="utf-8")):
+                if acc.get("user") == username:
+                    found_acc = True
+                    max_n = int(acc.get("max_conn", 2))
+                    break
+        except Exception:
+            pass
+    if not found_acc or max_n <= 0:
+        return True, max_n
+    sess_f = os.path.join(HOME, ".vod_active_sessions.json")
+    now_t = time.time()
+    try:
+        sdata = _json.load(open(sess_f, "r", encoding="utf-8")) if os.path.exists(sess_f) else {}
+    except Exception:
+        sdata = {}
+    u_map = {ip: ts for ip, ts in sdata.get(username, {}).items() if (now_t - ts) < 120}
+    if client_ip not in u_map and len(u_map) >= max_n:
+        return False, max_n
+    u_map[client_ip] = now_t
+    sdata[username] = u_map
+    try:
+        _json.dump(sdata, open(sess_f, "w", encoding="utf-8"), indent=2)
+    except Exception:
+        pass
+    return True, max_n
+
 MEDIA_DIR = os.path.join(HOME, "media")
 POSTER_DIR = os.path.join(MEDIA_DIR, ".posters")
 VALID_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".ts", ".webm")
@@ -697,6 +763,20 @@ def start_pro_cinema_player(ip, log_fn):
                 return
             if self.check_web_auth() is not True:
                 return
+            _u_lim = getattr(self, "_cur_user", "")
+            _ip_lim = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
+            _ok_lim, _max_lim = check_web_conn_limit(_u_lim, _ip_lim)
+            if not _ok_lim:
+                self.send_response(429)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(f"""<!DOCTYPE html><html><body style="background:#0f172a;color:#fecaca;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+                <div style="background:#450a0a;border:1px solid #ef4444;padding:24px;border-radius:12px;max-width:420px;text-align:center;">
+                <h2 style="margin-top:0;color:#f87171;">⚠️ Max Devices Reached ({_max_lim}/{_max_lim})</h2>
+                <p>Account <b>{_u_lim}</b> is already active on {_max_lim} device(s).</p>
+                <a href="/logout" style="display:inline-block;margin-top:10px;background:#ef4444;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none;font-weight:bold;">Logout / Switch User</a>
+                </div></body></html>""".encode("utf-8"))
+                return
             parsed_u = urllib.parse.urlparse(self.path)
             if parsed_u.path == "/api/sync":
                 qs_s = urllib.parse.parse_qs(parsed_u.query)
@@ -779,9 +859,21 @@ def start_pro_cinema_player(ip, log_fn):
             play_list = qs.get("play", [])
             play_rel = play_list[0] if play_list else ""
             live_idx_s = qs.get("live", [""]).__getitem__(0)
+            allowed_f = getattr(self, "_allowed_folders", [])
+            def _is_rel_allowed(rel_path):
+                if not allowed_f:
+                    return True
+                rp_l = rel_path.lower().replace("\\", "/")
+                parts_l = rp_l.split("/")
+                for af in allowed_f:
+                    af_clean = af.strip().lower().strip("/")
+                    if rp_l.startswith(af_clean + "/") or rp_l == af_clean or af_clean in parts_l[:-1]:
+                        return True
+                return False
+
             live_chs = []
             m3u_p = os.path.join(HOME, "live_channels.m3u")
-            if os.path.exists(m3u_p):
+            if os.path.exists(m3u_p) and (not allowed_f or "live" in allowed_f):
                 cn_l = "Live Channel"
                 for ln_l in open(m3u_p, "r", encoding="utf-8", errors="replace"):
                     s_l = ln_l.strip()
@@ -813,6 +905,8 @@ def start_pro_cinema_player(ip, log_fn):
                 if (window.Hls && Hls.isSupported()) {{ const hls = new Hls(); hls.loadSource(srcU); hls.attachMedia(hv); }}
                 else {{ hv.src = srcU; }}
                 </script></div>"""
+            elif play_rel and not _is_rel_allowed(play_rel):
+                video_box = '<div style="background:#450a0a;padding:16px;border-radius:12px;margin:12px 16px;border:1px solid #ef4444;color:#fecaca;"><strong>🚫 Access Restricted:</strong> Your account does not have permission to view this folder.</div>'
             elif play_rel:
                 v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
                 safe_key = hashlib.md5(play_rel.encode("utf-8")).hexdigest()
@@ -824,11 +918,14 @@ def start_pro_cinema_player(ip, log_fn):
                   </div>
                   <video id="vp" src="{v_url}" controls autoplay playsinline style="width:100%;max-height:68vh;border-radius:8px;background:#000;"></video>
                   <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" onclick="let x=document.getElementById('vp');if(x)x.currentTime=Math.max(0,x.currentTime-10)">⏪ -10s</button>
+                    <button type="button" onclick="let x=document.getElementById('vp');if(x)x.currentTime+=10">+10s ⏩</button>
                     <button onclick="document.getElementById('vp').playbackRate=1.0">1.0x</button>
                     <button onclick="document.getElementById('vp').playbackRate=1.25">1.25x</button>
                     <button onclick="document.getElementById('vp').playbackRate=1.5">1.5x</button>
                     <button onclick="document.getElementById('vp').playbackRate=2.0">2.0x</button>
-                    <span style="color:#94a3b8;font-size:12px;margin-left:8px;">Auto-resume enabled</span>
+                    <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a>
+                    <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
                   <script>
                     const v=document.getElementById('vp'), k='vod_pos_{safe_key}';
@@ -845,6 +942,8 @@ def start_pro_cinema_player(ip, log_fn):
                 for f in sorted(files):
                     if f.lower().endswith(VALID_EXTS):
                         rel = os.path.relpath(os.path.join(r, f), MEDIA_DIR)
+                        if not _is_rel_allowed(rel):
+                            continue
                         h = hashlib.md5(rel.encode("utf-8")).hexdigest() + ".jpg"
                         poster_tag = f'<img src="http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/.posters/{h}" style="width:100%;height:135px;object-fit:cover;border-radius:6px;margin-bottom:8px;">' if os.path.exists(os.path.join(POSTER_DIR, h)) else '<div style="width:100%;height:135px;background:#0f172a;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#64748b;margin-bottom:8px;">🎬 Video</div>'
                         href = f"/?play={urllib.parse.quote(rel)}"
@@ -2483,21 +2582,44 @@ WantedBy=multi-user.target
     ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=11).pack(side="left", padx=(0, 6))
 
     ttk.Label(iu_row, text="Folders:").pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_allow_var, width=13).pack(side="left", padx=(0, 6))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_allow_var, width=11).pack(side="left", padx=(0, 6))
+    app_ref.iptv_max_var = tk.StringVar(value="2")
+    ttk.Label(iu_row, text="Max:").pack(side="left", padx=(0, 2))
+    ttk.Combobox(iu_row, textvariable=app_ref.iptv_max_var, values=["1", "2", "3", "5", "0"], width=3, state="readonly").pack(side="left", padx=(0, 6))
 
-    u_cols = ("user", "pass", "note", "expires", "allowed")
+    u_cols = ("user", "pass", "note", "expires", "allowed", "max")
     utree = ttk.Treeview(iu_card, columns=u_cols, show="headings", height=4)
     utree.heading("user", text="Username")
     utree.heading("pass", text="Password")
     utree.heading("note", text="Label")
     utree.heading("expires", text="Expires (YYYY-MM-DD)")
     utree.heading("allowed", text="Allowed Folders (Blank=All)")
-    utree.column("user", width=110)
-    utree.column("pass", width=110)
-    utree.column("note", width=120)
-    utree.column("expires", width=130)
-    utree.column("allowed", width=180)
+    utree.heading("max", text="Max Devices")
+    utree.column("user", width=105)
+    utree.column("pass", width=105)
+    utree.column("note", width=110)
+    utree.column("expires", width=125)
+    utree.column("allowed", width=165)
+    utree.column("max", width=85, anchor="center")
     utree.pack(fill="x", pady=(4, 6))
+
+    def on_select_iptv_user(event=None):
+        sel = utree.selection()
+        if not sel:
+            return
+        vals = utree.item(sel.__getitem__(0), "values")
+        if len(vals) >= 6:
+            app_ref.iptv_user_var.set(str(vals.__getitem__(0)))
+            app_ref.iptv_pass_var.set(str(vals.__getitem__(1)))
+            app_ref.iptv_note_var.set(str(vals.__getitem__(2)))
+            exp_v = str(vals.__getitem__(3))
+            app_ref.iptv_exp_var.set("" if exp_v == "Never" else exp_v)
+            all_v = str(vals.__getitem__(4))
+            app_ref.iptv_allow_var.set("" if all_v == "All" else all_v)
+            max_v = str(vals.__getitem__(5))
+            app_ref.iptv_max_var.set("0" if max_v == "∞" else max_v)
+
+    utree.bind("<<TreeviewSelect>>", on_select_iptv_user)
 
     def refresh_iptv_users():
         for item in utree.get_children():
@@ -2508,7 +2630,7 @@ WantedBy=multi-user.target
             ulist = []
         for idx_u, entry in enumerate(ulist):
             tag = "even" if idx_u % 2 else "odd"
-            utree.insert("", tk.END, values=(entry.get("user", ""), entry.get("pass", ""), entry.get("note", ""), entry.get("expires", "") or "Never", entry.get("allowed", "") or "All"), tags=(tag,))
+            utree.insert("", tk.END, values=(entry.get("user", ""), entry.get("pass", ""), entry.get("note", ""), entry.get("expires", "") or "Never", entry.get("allowed", "") or "All", "∞" if int(entry.get("max_conn", 2)) == 0 else str(entry.get("max_conn", 2))), tags=(tag,))
 
     def gen_ip_pass():
         import secrets, string
@@ -2529,7 +2651,7 @@ WantedBy=multi-user.target
         except Exception:
             ulist = []
         ulist = [x for x in ulist if x.get("user") != u_new]
-        ulist.append({"user": u_new, "pass": p_new, "note": n_new, "expires": e_new, "allowed": a_new})
+        ulist.append({"user": u_new, "pass": p_new, "note": n_new, "expires": e_new, "allowed": a_new, "max_conn": int(app_ref.iptv_max_var.get() or 2)})
         _json.dump(ulist, open(iptv_f, "w", encoding="utf-8"), indent=2)
         app_ref.iptv_user_var.set("")
         app_ref.iptv_pass_var.set("")

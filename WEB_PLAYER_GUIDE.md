@@ -36,3 +36,10 @@ This guide describes every feature, navigation bar control, player mode, and syn
 ### B. Live TV HLS Player (`/?live=<index>`)
 * **Built-In `hls.js` Stream Player:** Plays `.m3u8` Live TV channels directly inside desktop and mobile browsers without requiring an external IPTV app.
 * **Live Presence Heartbeat (`/api/live_ping`):** Sends a lightweight 15-second heartbeat while watching or browsing Live TV so the **Active Devices** monitor on your server always shows your device as **🟢 LIVE** along with the active channel name.
+
+---
+
+## 5. Security, Concurrent Device Caps & Folder Permissions
+* **Per-User Max Concurrent Devices (`max_conn`):** Enforces each viewer account's simultaneous device limit (`1`, `2`, `3`, `5`, or `∞`) across both **Cinema Pro Web Player (`:8093`)** and **Xtream Codes IPTV (`:8080`)**, blocking extra devices with `HTTP 429` without interrupting active streams.
+* **Folder & Category Permissions (`allowed`):** Restricts viewer accounts to their assigned folders (e.g., `Movies` or `Movies/Kids`), hiding unauthorized categories, Live TV channels, and blocking direct URL tampering (`/?play=...`).
+* **Brute-Force Login Protection (`~/vod_security.log`):** Automatically locks out any IP for 15 minutes after 5 failed login attempts within 10 minutes on `:8093` and `:8095`.
