@@ -1066,6 +1066,9 @@ def start_pro_cinema_player(ip, log_fn):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
             for acc in iptv_accounts:
+                exp_d = acc.get("expires", "").strip()
+                if exp_d and exp_d < today_iso:
+                    continue
                 if u_try == acc.get("user") and p_try == acc.get("pass"):
                     _save_web_ip_user(u_try)
                     t_acc = hashlib.sha256(f"{u_try}:{p_try}:vod_iptv_only".encode()).hexdigest()[:24]
