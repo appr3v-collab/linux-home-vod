@@ -148,7 +148,20 @@ def get_disk_quota_status():
     st = shutil.disk_usage(target_dir)
     free_gb = round(st.free / (1024 ** 3), 2)
     total_gb = round(st.total / (1024 ** 3), 2)
-    return {"free_gb": free_gb, "total_gb": total_gb, "min_free_gb": min_gb, "low": free_gb < min_gb}
+    is_low = free_gb < min_gb
+    if is_low and "send_admin_push_notification" in globals():
+        _af = os.path.join(HOME, ".vod_disk_alert_ts.json")
+        try:
+            _last_a = float(_json.load(open(_af, "r", encoding="utf-8")).get("ts", 0)) if os.path.exists(_af) else 0.0
+        except Exception:
+            _last_a = 0.0
+        if (time.time() - _last_a) > 21600:
+            _json.dump({"ts": time.time()}, open(_af, "w", encoding="utf-8"))
+            send_admin_push_notification(
+                "Home VOD Low Disk Space Alert",
+                f"Free space is {free_gb} GB (below {min_gb} GB threshold). Open Web Admin (:8095) to clean up large files."
+            )
+    return {"free_gb": free_gb, "total_gb": total_gb, "min_free_gb": min_gb, "low": is_low}
 
 def get_largest_media_files(limit=5):
     items = []
@@ -495,6 +508,11 @@ def check_login_guard(ip_addr, svc_name, username="", success=None):
             rec["ban_until"] = now_t + 900
             with open(log_f, "a", encoding="utf-8") as lf:
                 lf.write(f"[{ts_str}] [LOCKOUT 15m] {svc_name} IP={ip_addr} user={username}\n")
+            if "send_admin_push_notification" in globals():
+                send_admin_push_notification(
+                    "Home VOD Security Lockout",
+                    f"Blocked IP {ip_addr} for 15m after 5 failed logins on {svc_name} (user: {username})."
+                )
         else:
             with open(log_f, "a", encoding="utf-8") as lf:
                 lf.write(f"[{ts_str}] [FAILED LOGIN {len(rec['fails'])}/5] {svc_name} IP={ip_addr} user={username}\n")

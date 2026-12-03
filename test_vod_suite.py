@@ -733,5 +733,28 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertTrue(any("ntfy.sh/homevod-secret-test" in u for u in sent_urls))
             self.assertTrue(any("api.telegram.org/bot123:ABC/sendMessage" in u for u in sent_urls))
 
+
+    def test_25_security_and_disk_push_alerts(self):
+        vod_addons.save_push_cfg(ntfy_topic="homevod-sec-test")
+        alerts = []
+
+        def fake_push(title, msg, async_send=True):
+            alerts.append((title, msg))
+            return True
+
+        with patch.object(vod_addons, "send_admin_push_notification", side_effect=fake_push):
+            # 1. 5 failed login strikes trigger a Security Lockout push alert
+            for _ in range(5):
+                vod_addons.check_login_guard("203.0.113.77", "CinemaPro", "intruder", success=False)
+            self.assertTrue(any("Security Lockout" in t for t, _ in alerts))
+
+            # 2. Low disk space triggers a Low Disk Space Alert once (and throttles repeat checks)
+            alerts.clear()
+            json.dump({"min_free_gb": 999999.0}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
+            vod_addons.get_disk_quota_status()
+            vod_addons.get_disk_quota_status()
+            self.assertEqual(len(alerts), 1)
+            self.assertIn("Low Disk Space", alerts[0][0])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
