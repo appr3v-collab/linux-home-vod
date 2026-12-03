@@ -342,10 +342,10 @@ class TestVODFullSuite(unittest.TestCase):
 
             locked_html = op.open(f"{base}/?play=Series/RestrictedShow.mp4").read().decode("utf-8")
             self.assertIn("Parental PIN Required", locked_html)
-            self.assertNotIn("<video id="vp"", locked_html)
+            self.assertNotIn('<video id="vp"', locked_html)
 
             unlocked_html = op.open(f"{base}/?play=Series/RestrictedShow.mp4&pin=4321").read().decode("utf-8")
-            self.assertIn("<video id="vp"", unlocked_html)
+            self.assertIn('<video id="vp"', unlocked_html)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
