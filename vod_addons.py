@@ -114,6 +114,43 @@ def send_admin_push_notification(title, message, async_send=True):
         _worker()
     return True
 
+
+def submit_media_request(title, requester="Viewer", note=""):
+    t_clean = (title or "").strip()
+    if not t_clean:
+        return False
+    rf = os.path.join(HOME, ".vod_media_requests.json")
+    try:
+        items = _json.load(open(rf, "r", encoding="utf-8")) if os.path.exists(rf) else []
+    except Exception:
+        items = []
+    req_id = hashlib.sha256(f"{t_clean}:{time.time()}".encode()).hexdigest()[:10]
+    items.insert(0, {
+        "id": req_id,
+        "title": t_clean,
+        "user": requester or "Viewer",
+        "note": (note or "").strip(),
+        "ts": time.strftime("%Y-%m-%d %H:%M"),
+    })
+    _json.dump(items[:50], open(rf, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    if "send_admin_push_notification" in globals():
+        send_admin_push_notification(
+            "Home VOD Media Request",
+            f"'{requester}' requested: {t_clean}" + (f" ({note})" if note else "")
+        )
+    return True
+
+def clear_media_request(req_id):
+    rf = os.path.join(HOME, ".vod_media_requests.json")
+    if not os.path.exists(rf):
+        return False
+    try:
+        items = [x for x in _json.load(open(rf, "r", encoding="utf-8")) if x.get("id") != req_id]
+        _json.dump(items, open(rf, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+        return True
+    except Exception:
+        return False
+
 def clear_password_reset_request(username):
     rf = os.path.join(HOME, ".vod_pw_requests.json")
     if not os.path.exists(rf):
@@ -1400,6 +1437,17 @@ def start_pro_cinema_player(ip, log_fn):
                 </div></body></html>""".encode("utf-8"))
                 return
             parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/api/request_media":
+                qs_mr = urllib.parse.parse_qs(parsed_u.query)
+                mr_title = qs_mr.get("title", [""]).__getitem__(0).strip()
+                mr_note = qs_mr.get("note", [""]).__getitem__(0).strip()
+                mr_user = getattr(self, "_cur_user", "Viewer")
+                ok_mr = submit_media_request(mr_title, mr_user, mr_note)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(_json.dumps({"ok": ok_mr, "msg": f"Requested '{mr_title}' — Admin notified!" if ok_mr else "Enter a movie or show name."}).encode("utf-8"))
+                return
             if parsed_u.path == "/api/fetch_sub":
                 qs_fs = urllib.parse.parse_qs(parsed_u.query)
                 rel_fs = qs_fs.get("rel", [""]).__getitem__(0)
@@ -1675,7 +1723,7 @@ def start_pro_cinema_player(ip, log_fn):
             button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:bold}}
             .catbtn{{background:#1e293b;border:1px solid #334155}}.catbtn:hover{{background:#2563eb}}</style>
             </head><body><div class="top" style="position:sticky;top:0;z-index:50;background:rgba(15,23,42,.85);backdrop-filter:blur(10px);border-bottom:1px solid #1e293b;"><h2 style="margin:0;color:#38bdf8;font-size:18px;">🍿 Home VOD Cinema Pro</h2>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><span style="background:#1e293b;border:1px solid #334155;color:#38bdf8;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:bold;">👤 {getattr(self, '_cur_user', 'Viewer')}</span><button type="button" onclick="var o=prompt('Current Password:');if(!o)return;var n=prompt('New Password (min 3 chars):');if(!n)return;fetch('/api/chpw?old='+encodeURIComponent(o)+'&new='+encodeURIComponent(n)).then(r=>r.json()).then(d=>alert(d.msg))" style="background:#1e293b;border:1px solid #334155;color:#fbbf24;font-size:12px;padding:7px 11px;border-radius:8px;">🔑 Password</button><a href="/logout" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;text-decoration:none;font-size:12px;padding:7px 11px;border-radius:8px;">Logout</a></div></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><span style="background:#1e293b;border:1px solid #334155;color:#38bdf8;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:bold;">👤 {getattr(self, '_cur_user', 'Viewer')}</span><button type="button" onclick="var t=prompt('Movie or Show Name (or YouTube/Direct URL):');if(!t)return;var n=prompt('Optional note (e.g. Arabic Subtitles, Season 1):')||'';fetch('/api/request_media?title='+encodeURIComponent(t)+'&note='+encodeURIComponent(n)).then(r=>r.json()).then(d=>alert(d.msg))" style="background:#1e293b;border:1px solid #38bdf8;color:#38bdf8;font-size:12px;padding:7px 11px;border-radius:8px;">🎬 Request Title</button><button type="button" onclick="var o=prompt('Current Password:');if(!o)return;var n=prompt('New Password (min 3 chars):');if(!n)return;fetch('/api/chpw?old='+encodeURIComponent(o)+'&new='+encodeURIComponent(n)).then(r=>r.json()).then(d=>alert(d.msg))" style="background:#1e293b;border:1px solid #334155;color:#fbbf24;font-size:12px;padding:7px 11px;border-radius:8px;">🔑 Password</button><a href="/logout" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;text-decoration:none;font-size:12px;padding:7px 11px;border-radius:8px;">Logout</a></div></div>
             <div class="cats">{cat_btns}</div><div id="cw-wrap" style="display:none;padding:12px 16px 0;"><h3 style="margin:0 0 8px;color:#38bdf8;font-size:15px;">▶ Continue Watching</h3><div id="cw-row" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div></div>{video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div>
             <script>
 const vp = document.querySelector("video");
@@ -5506,6 +5554,10 @@ def start_mobile_admin_dashboard(log_fn=print):
                 mgb = float(qs.get("min_gb", ["15"]).__getitem__(0) or 15)
                 _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
                 banner = f"💾 Saved minimum free disk alert threshold ({mgb:.1f} GB)!"
+            elif act == "del_mreq":
+                rid_del = qs.get("id", [""]).__getitem__(0)
+                clear_media_request(rid_del)
+                banner = "✅ Cleared media request!"
             elif act == "save_push":
                 save_push_cfg(
                     qs.get("ntfy_topic", [""]).__getitem__(0),
@@ -5740,6 +5792,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <button type="submit" style="width:100%;background:#2563eb;margin-top:4px;">➕ Add Live Channel</button></form>
             {"".join(tv_rows) or '<p style="color:#94a3b8;margin:4px 0;">No custom Live TV channels yet.</p>'}</div>
 
+            {((lambda _mrqs: ('<div class="card" style="border:1px solid #38bdf8;"><h3 style="color:#38bdf8;">🎬 Family Media Requests (' + str(len(_mrqs)) + ')</h3>' + ''.join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:6px;"><span>🎥 <b>{m.get("title","")}</b> <span style="color:#94a3b8;">by {m.get("user","Viewer")} ({m.get("ts","")}) {("• " + m.get("note")) if m.get("note") else ""}</span></span><div style="display:flex;gap:4px;"><a href="/?act=del_mreq&id={urllib.parse.quote(m.get("id",""))}" style="background:#15803d;color:#fff;padding:4px 8px;border-radius:5px;text-decoration:none;font-size:11px;">✓ Done</a></div></div>' for m in _mrqs]) + '</div>') if _mrqs else '')(_json.load(open(os.path.join(HOME, '.vod_media_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_media_requests.json')) else []))}
             {((lambda _rqs: ('<div class="card" style="border:1px solid #f59e0b;"><h3 style="color:#fbbf24;">📩 Password Reset Requests (' + str(len(_rqs)) + ')</h3>' + ''.join([f'<form method="GET" action="/" style="display:flex;gap:6px;align-items:center;margin:6px 0;"><input type="hidden" name="act" value="addiptv"><input type="hidden" name="iu" value="{r.get("user","")}"><span style="font-size:12px;min-width:95px;">👤 <b>{r.get("user","")}</b></span><input name="ipw" placeholder="New Password" required style="margin:0;padding:7px;"><button type="submit" style="background:#d97706;padding:7px 10px;white-space:nowrap;">Set Pass</button></form>' for r in _rqs]) + '</div>') if _rqs else '')(_json.load(open(os.path.join(HOME, '.vod_pw_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_pw_requests.json')) else []))}
             <div class="card"><h3>👥 IPTV-Only Viewer Accounts (No Admin Access)</h3>
             <p style="font-size:12px;color:#94a3b8;margin:0 0 6px;">Add separate logins for family & guests. Allowed on IPTV (:8080) & Web Player (:8093) only.</p>

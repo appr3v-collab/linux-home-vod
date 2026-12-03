@@ -852,5 +852,37 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertTrue(os.path.exists(ar_file))
         self.assertIn("ترجمة عربية تلقائية", open(ar_file, encoding="utf-8").read())
 
+
+    def test_29_media_request_workflow(self):
+        # 1. HTTP test on Cinema Pro (:8093): viewer submits a movie request
+        port = self._free_port()
+        orig_srv = _RealThreadingServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=one_dev&p=123").read()
+
+            res = json.loads(op.open(f"{base}/api/request_media?title=Dune+Part+Two&note=Arabic+Subs").read().decode("utf-8"))
+            self.assertTrue(res["ok"])
+
+        rf = os.path.join(self.tmp.name, ".vod_media_requests.json")
+        reqs = json.load(open(rf, encoding="utf-8"))
+        self.assertEqual(len(reqs), 1)
+        self.assertEqual(reqs[0]["title"], "Dune Part Two")
+        self.assertEqual(reqs[0]["user"], "one_dev")
+
+        # 2. Clear request helper removes it cleanly
+        self.assertTrue(vod_addons.clear_media_request(reqs[0]["id"]))
+        self.assertEqual(len(json.load(open(rf, encoding="utf-8"))), 0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
