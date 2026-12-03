@@ -612,5 +612,33 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertEqual(qr_resp.headers.get("Content-Type"), "image/png")
             self.assertTrue(qr_resp.read().startswith(b"\x89PNG"))
 
+
+    def test_20_folder_dropdown_discovery(self):
+        # Verify get_available_media_folders discovers real folders and ignores hidden .posters
+        f_list = vod_addons.get_available_media_folders()
+        self.assertEqual(f_list, ["Movies", "Series"])
+
+        # Verify Web Admin (:8095) renders folder dropdown options
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = _RealThreadingServer
+        def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            dash = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
+            self.assertIn('<option value="Movies">Folder Only: Movies</option>', dash)
+            self.assertIn('<option value="Series">Folder Only: Series</option>', dash)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
