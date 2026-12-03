@@ -1228,8 +1228,19 @@ def start_pro_cinema_player(ip, log_fn):
                 self.end_headers()
                 return
             if parsed_u.path == "/logout":
+                try:
+                    _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
+                    if os.path.exists(_sf_lo):
+                        _sd_lo = _json.load(open(_sf_lo, "r", encoding="utf-8"))
+                        if _u_lim in _sd_lo:
+                            _sd_lo[_u_lim].pop(_ip_lim, None)
+                        _json.dump(_sd_lo, open(_sf_lo, "w", encoding="utf-8"), indent=2)
+                except Exception:
+                    pass
                 self.send_response(302)
-                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0")
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
+                self.send_header("Set-Cookie", "vod_pin=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
+                self.send_header("Cache-Control", "no-store")
                 self.send_header("Location", "/")
                 self.end_headers()
                 return
@@ -1466,7 +1477,9 @@ function filterCat(cat){{document.querySelectorAll('.catbtn').forEach(b=>b.style
 
     def serve():
         _ss.TCPServer.allow_reuse_address = True
-        with _ss.TCPServer(("", 8093), ProCinemaHandler) as httpd:
+        _ss.ThreadingTCPServer.allow_reuse_address = True
+        _ss.ThreadingTCPServer.daemon_threads = True
+        with _ss.ThreadingTCPServer(("", 8093), ProCinemaHandler) as httpd:
             httpd.serve_forever()
 
     threading.Thread(target=serve, daemon=True).start()
