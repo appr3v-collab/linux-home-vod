@@ -526,5 +526,17 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("Disk Quota & Largest Files", dash)
             self.assertIn("HugeBlockbuster.mp4", dash)
 
+
+    def test_16_desktop_disk_quota_card_and_sync(self):
+        # Verify Desktop Settings & Boot contains Disk Storage Quota UI and shares .vod_disk_quota.json
+        src = open("/home/abbas/vod_addons.py", "r", encoding="utf-8").read()
+        self.assertIn("Disk Storage Quota & Largest Media Files", src)
+        self.assertIn("save_desktop_disk_quota", src)
+
+        # Simulate saving 50 GB threshold and verify shared state
+        json.dump({"min_free_gb": 50.0}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
+        st = vod_addons.get_disk_quota_status()
+        self.assertEqual(st["min_free_gb"], 50.0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

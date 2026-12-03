@@ -2820,6 +2820,66 @@ def build_pro_settings_tab(tab_settings, app_ref):
     ttk.Checkbutton(pipe_row, text="Auto-Generate Missing Posters on New Files", variable=ap_var, command=save_pipe_opts).pack(side="left", padx=(0, 16))
     ttk.Checkbutton(pipe_row, text="Auto Fast-Remux .MKV / .AVI to .MP4", variable=ar_var, command=save_pipe_opts).pack(side="left")
 
+    # Disk Storage Quota & Largest Files Card
+    dq_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
+    dq_card.pack(fill="x", pady=8)
+    ttk.Label(dq_card, text="💾 Disk Storage Quota & Largest Media Files", style="Title.TLabel").pack(anchor="w", pady=(0, 4))
+
+    dq_status_var = tk.StringVar(value="Checking disk space...")
+    dq_lbl = ttk.Label(dq_card, textvariable=dq_status_var, foreground="#4ade80")
+    dq_lbl.pack(anchor="w", pady=(0, 6))
+
+    dq_ctrl = ttk.Frame(dq_card, style="Card.TFrame")
+    dq_ctrl.pack(fill="x", pady=(0, 6))
+    ttk.Label(dq_ctrl, text="Alert Threshold (Min Free GB):").pack(side="left", padx=(0, 6))
+    dq_min_var = tk.StringVar(value=str(get_disk_quota_status().get("min_free_gb", 15.0)))
+    ttk.Entry(dq_ctrl, textvariable=dq_min_var, width=8).pack(side="left", padx=(0, 8))
+
+    dq_list = tk.Listbox(dq_card, height=5, bg="#0f172a", fg="#e2e8f0", selectbackground="#2563eb", relief="flat", font=("Monospace", 9))
+    dq_list.pack(fill="x", pady=(0, 6))
+    dq_rel_map = []
+
+    def refresh_desktop_disk_quota():
+        st = get_disk_quota_status()
+        state_txt = "⚠️ LOW DISK SPACE" if st["low"] else "✅ HEALTHY"
+        dq_lbl.configure(foreground="#f87171" if st["low"] else "#4ade80")
+        dq_status_var.set(f"{state_txt}   |   Free: {st['free_gb']} GB / Total: {st['total_gb']} GB   |   Threshold: {st['min_free_gb']} GB")
+        dq_list.delete(0, "end")
+        dq_rel_map.clear()
+        for rel_p, gb_sz in get_largest_media_files(5):
+            dq_rel_map.append(rel_p)
+            dq_list.insert("end", f"  {gb_sz:>6.2f} GB   |   {rel_p}")
+        if not dq_rel_map:
+            dq_list.insert("end", "  No video files found in ~/media")
+
+    def save_desktop_disk_quota():
+        try:
+            mgb = float(dq_min_var.get().strip() or 15.0)
+        except ValueError:
+            mgb = 15.0
+        _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
+        refresh_desktop_disk_quota()
+        app_ref.log(f"[DISK QUOTA] Saved minimum free disk threshold: {mgb:.1f} GB")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"Disk Quota Threshold: {mgb:.1f} GB")
+
+    def delete_selected_large_file():
+        sel = dq_list.curselection()
+        if not sel or sel[0] >= len(dq_rel_map):
+            return
+        rel_del = dq_rel_map[sel[0]]
+        full_del = os.path.join(MEDIA_DIR, rel_del)
+        if os.path.exists(full_del) and messagebox.askyesno("Delete Large Video", f"Permanently delete {rel_del} to free disk space?"):
+            os.remove(full_del)
+            refresh_desktop_disk_quota()
+            app_ref.log(f"[DISK CLEAN] Deleted {rel_del} to reclaim space!")
+
+    ttk.Button(dq_ctrl, text="💾 Save Threshold", command=save_desktop_disk_quota).pack(side="left", padx=(0, 6))
+    ttk.Button(dq_ctrl, text="↻ Refresh", command=refresh_desktop_disk_quota).pack(side="left", padx=(0, 6))
+    ttk.Button(dq_ctrl, text="🗑 Delete Selected File", command=delete_selected_large_file).pack(side="left")
+
+    refresh_desktop_disk_quota()
+
     # Security Audit & Active User Sessions Card
     sec_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     sec_card.pack(fill="x", pady=8)
