@@ -1077,7 +1077,7 @@ def start_cinema_grid_player(ip, log_fn):
                     <h3 style="margin:0;color:#4ade80;">▶ {os.path.basename(play_rel)}</h3>
                     <a href="/" style="color:#f87171;text-decoration:none;font-weight:bold;">✕ Close Player</a>
                   </div>
-                  <video id="vp" src="{v_url}" controls autoplay playsinline style="width:100%;max-height:68vh;border-radius:8px;background:#000;"></video>
+                  <video id="vp" src="{v_url}" crossorigin="anonymous" controls autoplay playsinline style="width:100%;max-height:68vh;border-radius:8px;background:#000;">{"".join([f'<track kind="subtitles" src="/sub.vtt?f={urllib.parse.quote(t["rel"])}" srclang="{t["lang"]}" label="{t["label"]}"{" default" if t["default"] else ""}>' for t in find_movie_subtitles(play_rel)])}</video>
                   <div style="margin-top:10px;">
                     <button onclick="document.getElementById('vp').playbackRate=1.0">1.0x</button>
                     <button onclick="document.getElementById('vp').playbackRate=1.25">1.25x</button>
@@ -1417,8 +1417,8 @@ def start_pro_cinema_player(ip, log_fn):
                 return
             if parsed_u.path == "/sub.vtt":
                 qs_v = urllib.parse.parse_qs(parsed_u.query)
-                rel_v = qs_v.get("f", [""]).__getitem__(0)
-                srt_p = os.path.splitext(os.path.join(MEDIA_DIR, rel_v)).__getitem__(0) + ".srt"
+                rel_v = (qs_v.get("f", [""]).__getitem__(0) or qs_v.get("rel", [""]).__getitem__(0))
+                srt_p = os.path.join(MEDIA_DIR, rel_v) if rel_v.lower().endswith((".srt", ".vtt")) else (os.path.splitext(os.path.join(MEDIA_DIR, rel_v)).__getitem__(0) + ".srt")
                 vtt_body = "WEBVTT\n\n"
                 if os.path.exists(srt_p):
                     try:

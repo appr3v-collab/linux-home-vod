@@ -756,5 +756,41 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertEqual(len(alerts), 1)
             self.assertIn("Low Disk Space", alerts[0][0])
 
+
+    def test_26_multi_language_subtitles(self):
+        ar_srt = os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.ar.srt")
+        en_srt = os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.en.srt")
+        open(ar_srt, "w", encoding="utf-8").write("1\n00:00:01,000 --> 00:00:03,000\nمرحبا بكم\n")
+        open(en_srt, "w", encoding="utf-8").write("1\n00:00:01,000 --> 00:00:03,000\nWelcome everyone\n")
+
+        tracks = vod_addons.find_movie_subtitles("Movies/AllowedFilm.mp4")
+        langs = [t["lang"] for t in tracks]
+        self.assertIn("ar", langs)
+        self.assertIn("en", langs)
+
+        port = self._free_port()
+        orig_srv = _RealThreadingServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+
+            play_html = op.open(f"{base}/?play=Movies/AllowedFilm.mp4").read().decode("utf-8")
+            self.assertIn('srclang="ar"', play_html)
+            self.assertIn('srclang="en"', play_html)
+
+            vtt_txt = op.open(f"{base}/sub.vtt?f=Movies/AllowedFilm.ar.srt").read().decode("utf-8")
+            self.assertIn("WEBVTT", vtt_txt)
+            self.assertIn("مرحبا بكم", vtt_txt)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
