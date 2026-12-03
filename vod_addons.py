@@ -13,6 +13,24 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def get_next_episode_rel(rel_path):
+    if not rel_path:
+        return None
+    parent_dir = os.path.dirname(rel_path)
+    if not parent_dir:
+        return None
+    full_dir = os.path.join(MEDIA_DIR, parent_dir)
+    if not os.path.isdir(full_dir):
+        return None
+    eps = sorted([f for f in os.listdir(full_dir) if f.lower().endswith(VALID_EXTS)])
+    cur_base = os.path.basename(rel_path)
+    if cur_base in eps:
+        idx = eps.index(cur_base)
+        if idx + 1 < len(eps):
+            return os.path.join(parent_dir, eps[idx + 1]).replace("\\", "/")
+    return None
+
 def update_watch_party(room_id, rel_path="", pos_sec=0.0, paused=False, host_user=""):
     pf = os.path.join(HOME, ".vod_watch_parties.json")
     try:
@@ -1243,6 +1261,7 @@ def start_pro_cinema_player(ip, log_fn):
                     <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a>
                     <button type="button" onclick="fetch('/api/share?rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>prompt('24-Hour Guest Watch Link (Copy & Share):', d.url))" style="background:#0284c7;">🔗 Share 24h Link</button>
                     <button type="button" onclick="let rm=Math.random().toString(36).slice(2,8);location.href='/?play='+encodeURIComponent('{play_rel}')+'&party='+rm+'&host=1'" style="background:#7c3aed;">🎉 Watch Party</button>
+                    {((lambda _nxt: f'<a id="next-ep-btn" href="/?play={urllib.parse.quote(_nxt)}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">⏭ Next: {os.path.splitext(os.path.basename(_nxt))[0]}</a>' if _nxt else '')(get_next_episode_rel(play_rel)))}
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
                   <script>
@@ -1258,6 +1277,7 @@ def start_pro_cinema_player(ip, log_fn):
                     }}
                     v.addEventListener('loadedmetadata',()=>{{const s=localStorage.getItem(k); if(s && parseFloat(s)>5) v.currentTime=parseFloat(s);}});
                     v.addEventListener('timeupdate',()=>{{if(v.currentTime>5) localStorage.setItem(k, v.currentTime);}});
+                    v.addEventListener('ended',()=>{{const nb=document.getElementById('next-ep-btn');if(nb)location.href=nb.href;}});
                   </script>
                 </div>'''
 
