@@ -337,6 +337,36 @@ def remove_offline_live_channels():
 
 
 
+
+def shift_vtt_timestamps(vtt_text, offset_sec=0.0):
+    try:
+        off = float(offset_sec or 0.0)
+    except Exception:
+        off = 0.0
+    if abs(off) < 1e-6:
+        return vtt_text
+
+    def _to_sec(h, m, s, ms):
+        return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000.0
+
+    def _fmt_sec(val):
+        val = max(0.0, val)
+        total_ms = int(round(val * 1000))
+        hh = total_ms // 3600000
+        rem = total_ms % 3600000
+        mm = rem // 60000
+        rem = rem % 60000
+        ss = rem // 1000
+        ms = rem % 1000
+        return f"{hh:02d}:{mm:02d}:{ss:02d}.{ms:03d}"
+
+    def _repl(m):
+        t1 = _to_sec(m.group(1), m.group(2), m.group(3), m.group(4)) + off
+        t2 = _to_sec(m.group(5), m.group(6), m.group(7), m.group(8)) + off
+        return f"{_fmt_sec(t1)} --> {_fmt_sec(t2)}"
+
+    return re.sub(r"(\d{2}):(\d{2}):(\d{2})\.(\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})\.(\d{3})", _repl, vtt_text)
+
 def fetch_online_subtitle(rel_path, lang="ar"):
     if not rel_path:
         return False, "No video selected."
@@ -1631,6 +1661,7 @@ def start_pro_cinema_player(ip, log_fn):
                         vtt_body += re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", txt_s)
                     except Exception:
                         pass
+                vtt_body = shift_vtt_timestamps(vtt_body, qs_v.get("offset", ["0"]).__getitem__(0))
                 self.send_response(200)
                 self.send_header("Content-Type", "text/vtt; charset=utf-8")
                 self.end_headers()
@@ -1732,10 +1763,25 @@ def start_pro_cinema_player(ip, log_fn):
                     <button type="button" onclick="let rm=Math.random().toString(36).slice(2,8);location.href='/?play='+encodeURIComponent('{play_rel}')+'&party='+rm+'&host=1'" style="background:#7c3aed;">🎉 Watch Party</button>
                     <button type="button" onclick="this.textContent='⏳ AR...';fetch('/api/fetch_sub?lang=ar&rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>{{alert(d.msg);if(d.ok)location.reload();else this.textContent='🌐 Sub (AR)';}})" style="background:#0f766e;">🌐 Sub (AR)</button>
                     <button type="button" onclick="this.textContent='⏳ EN...';fetch('/api/fetch_sub?lang=en&rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>{{alert(d.msg);if(d.ok)location.reload();else this.textContent='🌐 Sub (EN)';}})" style="background:#0f766e;">🌐 Sub (EN)</button>
+                    <button type="button" onclick="shiftSub(-0.5)" style="background:#475569;">⏪ Sub -0.5s</button>
+                    <button type="button" onclick="shiftSub(0.5)" style="background:#475569;">Sub +0.5s ⏩</button>
+                    <span id="sub-off-lbl" style="color:#38bdf8;font-size:12px;font-weight:bold;"></span>
                     {((lambda _nxt: f'<a id="next-ep-btn" href="/?play={urllib.parse.quote(_nxt)}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">⏭ Next: {os.path.splitext(os.path.basename(_nxt))[0]}</a>' if _nxt else '')(get_next_episode_rel(play_rel)))}
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
                   <script>
+                    let _subOff=0;
+                    function shiftSub(d){{
+                      _subOff=Math.round((_subOff+d)*10)/10;
+                      const lbl=document.getElementById('sub-off-lbl');
+                      if(lbl)lbl.textContent=_subOff===0?'':('Sub: '+(_subOff>0?'+':'')+_subOff.toFixed(1)+'s');
+                      if(v&&v.textTracks){{
+                        for(let i=0;i<v.textTracks.length;i++){{
+                          const cues=v.textTracks[i].cues;
+                          if(cues){{for(let j=0;j<cues.length;j++){{cues[j].startTime=Math.max(0,cues[j].startTime+d);cues[j].endTime=Math.max(0.1,cues[j].endTime+d);}}}}
+                        }}
+                      }}
+                    }}
                     const v=document.getElementById('vp'), k='vod_pos_{safe_key}';
                     const uParams=new URLSearchParams(location.search), pRoom=uParams.get('party'), isHost=uParams.get('host')==='1';
                     if(pRoom){{

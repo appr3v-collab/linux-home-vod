@@ -923,5 +923,34 @@ class TestVODFullSuite(unittest.TestCase):
         # Request should be automatically cleared from pending queue once started
         self.assertEqual(len(json.load(open(rf, encoding="utf-8"))), 0)
 
+
+    def test_33_subtitle_timing_sync(self):
+        sample_vtt = "WEBVTT\n\n1\n00:00:02.000 --> 00:00:04.500\nHello World\n"
+        shifted_plus = vod_addons.shift_vtt_timestamps(sample_vtt, 1.5)
+        self.assertIn("00:00:03.500 --> 00:00:06.000", shifted_plus)
+
+        shifted_minus = vod_addons.shift_vtt_timestamps(sample_vtt, -3.0)
+        self.assertIn("00:00:00.000 --> 00:00:01.500", shifted_minus)
+
+        # HTTP integration test: /sub.vtt?f=...&offset=2.0 shifts timestamps on the fly
+        port = self._free_port()
+        orig_srv = _RealThreadingServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+
+            vtt_out = op.open(f"{base}/sub.vtt?f=Movies/AllowedFilm.mp4&offset=2.0").read().decode("utf-8")
+            self.assertIn("00:00:03.000 --> 00:00:04.000", vtt_out)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
