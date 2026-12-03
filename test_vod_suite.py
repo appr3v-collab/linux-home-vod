@@ -439,5 +439,56 @@ class TestVODFullSuite(unittest.TestCase):
             ep1_html = op.open(f"{base}/?play=Series/DesertStorm/S01E01.mp4").read().decode("utf-8")
             self.assertIn("⏭ Next: S01E02", ep1_html)
 
+
+    def test_14_live_tv_health_and_cleaner(self):
+        m3u_p = os.path.join(self.tmp.name, "live_channels.m3u")
+        open(m3u_p, "w", encoding="utf-8").write(
+            "#EXTM3U\n"
+            "#EXTINF:-1,Working News HD\nhttp://example.org\n"
+            "#EXTINF:-1,Dead Sports Feed\nhttp://example.org\n"
+        )
+
+        class FakeResp:
+            def __init__(self, code): self.status = code
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        def fake_urlopen(req, timeout=3.0):
+            u = req.full_url if hasattr(req, "full_url") else str(req)
+            if "good.m3u8" in u:
+                return FakeResp(200)
+            raise urllib.error.URLError("Connection timed out")
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            res = vod_addons.probe_live_channels_sync(timeout_sec=1.0)
+            self.assertTrue(res["http://example.org"])
+            self.assertFalse(res["http://example.org"])
+
+        # Cinema Pro hides offline channel automatically
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            html = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
+            self.assertIn("Working News HD", html)
+            self.assertNotIn("Dead Sports Feed", html)
+
+        # Cleaner removes offline channel from live_channels.m3u
+        removed = vod_addons.remove_offline_live_channels()
+        self.assertEqual(removed, 1)
+        m3u_after = open(m3u_p, "r", encoding="utf-8").read()
+        self.assertIn("Working News HD", m3u_after)
+        self.assertNotIn("Dead Sports Feed", m3u_after)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

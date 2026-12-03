@@ -14,6 +14,56 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def probe_live_channels_sync(timeout_sec=3.0):
+    m3u_f = os.path.join(HOME, "live_channels.m3u")
+    hf = os.path.join(HOME, ".vod_live_health.json")
+    results = {}
+    if not os.path.exists(m3u_f):
+        _json.dump(results, open(hf, "w", encoding="utf-8"), indent=2)
+        return results
+    urls = []
+    for ln in open(m3u_f, "r", encoding="utf-8", errors="replace"):
+        s = ln.strip()
+        if s.startswith("http"):
+            urls.append(s)
+    for u in urls:
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": "VLC/3.0.18"})
+            with urllib.request.urlopen(req, timeout=timeout_sec) as r:
+                results[u] = (200 <= getattr(r, "status", 200) < 400)
+        except Exception:
+            results[u] = False
+    _json.dump(results, open(hf, "w", encoding="utf-8"), indent=2)
+    return results
+
+def remove_offline_live_channels():
+    m3u_f = os.path.join(HOME, "live_channels.m3u")
+    hf = os.path.join(HOME, ".vod_live_health.json")
+    if not os.path.exists(m3u_f) or not os.path.exists(hf):
+        return 0
+    try:
+        hmap = _json.load(open(hf, "r", encoding="utf-8"))
+    except Exception:
+        return 0
+    kept, removed = [], 0
+    cur_ext = "#EXTINF:-1,Live Channel"
+    for ln in open(m3u_f, "r", encoding="utf-8", errors="replace"):
+        s = ln.strip()
+        if s.startswith("#EXTINF:"):
+            cur_ext = s
+        elif s.startswith("http"):
+            if hmap.get(s) is False:
+                removed += 1
+            else:
+                kept.append((cur_ext, s))
+    if removed > 0:
+        with open(m3u_f, "w", encoding="utf-8") as out:
+            out.write("#EXTM3U\n")
+            for ext_l, url_l in kept:
+                out.write(f"{ext_l}\n{url_l}\n")
+    return removed
+
 def get_next_episode_rel(rel_path):
     if not rel_path:
         return None
@@ -1195,7 +1245,9 @@ def start_pro_cinema_player(ip, log_fn):
                     if s_l.startswith("#EXTINF:"):
                         cn_l = s_l.split(",")[-1].strip() or "Live Channel"
                     elif s_l.startswith("http"):
-                        live_chs.append((cn_l, s_l))
+                        _lh_map = _json.load(open(os.path.join(HOME, ".vod_live_health.json"))) if os.path.exists(os.path.join(HOME, ".vod_live_health.json")) else {}
+                        if _lh_map.get(s_l) is not False:
+                            live_chs.append((cn_l, s_l))
 
             video_box = ""
             if live_idx_s.isdigit() and int(live_idx_s) < len(live_chs):
@@ -4953,6 +5005,9 @@ def start_mobile_admin_dashboard(log_fn=print):
                 p_folds = qs.get("pin_folders", [""]).__getitem__(0).split(",")
                 set_parental_cfg(p_code, p_folds)
                 banner = f"🔐 Updated Parental PIN ({'Enabled' if p_code else 'Disabled'})!"
+            elif act == "clean_dead_tv":
+                rem_n = remove_offline_live_channels()
+                banner = f"🧹 Removed {rem_n} offline Live TV channel(s)!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -5162,7 +5217,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input type="text" placeholder="Search movies, series or audio..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.mitem').forEach(e=>e.style.display=e.dataset.n.includes(q)?'flex':'none')">
             <div style="max-height:280px;overflow-y:auto;margin-top:6px;">{"".join(media_rows) or '<p style="color:#94a3b8;">No media files found.</p>'}</div></div>
 
-            <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;">📺 Remote Live TV ({len(tv_rows)})</h3><a href="/?act=checktv" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🩺 Check Health</a></div>
+            <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;">📺 Remote Live TV ({len(tv_rows)})</h3><div style="display:flex;gap:4px;"><a href="/?act=checktv" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🩺 Check</a><a href="/?act=clean_dead_tv" style="background:#b91c1c;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🧹 Clean Dead</a></div></div>
             <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addtv">
             <input name="cname" placeholder="Channel Name (e.g. Al Jazeera Live)" required>
             <input name="curl" placeholder="Stream URL (http://...m3u8)" required>
