@@ -713,5 +713,25 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertTrue(vod_addons.clear_password_reset_request("one_dev"))
         self.assertEqual(len(json.load(open(rf))), 0)
 
+
+    def test_24_phone_push_notifications(self):
+        # 1. Configure ntfy.sh topic & Telegram bot credentials
+        vod_addons.save_push_cfg(ntfy_topic="homevod-secret-test", tg_token="123:ABC", tg_chat="999888")
+        sent_urls = []
+
+        class FakePushResp:
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        def fake_push_open(req, timeout=5):
+            sent_urls.append(req.full_url)
+            return FakePushResp()
+
+        with patch.object(vod_addons.urllib.request, "urlopen", side_effect=fake_push_open):
+            ok = vod_addons.send_admin_push_notification("Reset Alert", "User m3 requested reset", async_send=False)
+            self.assertTrue(ok)
+            self.assertTrue(any("ntfy.sh/homevod-secret-test" in u for u in sent_urls))
+            self.assertTrue(any("api.telegram.org/bot123:ABC/sendMessage" in u for u in sent_urls))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

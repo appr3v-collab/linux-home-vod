@@ -49,8 +49,70 @@ def submit_password_reset_request(username, ip_addr=""):
     reqs = [r for r in reqs if r.get("user") != u_clean]
     reqs.insert(0, {"user": u_clean, "ip": ip_addr, "ts": time.strftime("%Y-%m-%d %H:%M")})
     _json.dump(reqs[:30], open(rf, "w", encoding="utf-8"), indent=2)
+    send_admin_push_notification(
+        "Home VOD Password Reset Request",
+        f"User '{u_clean}' requested a password reset from IP {ip_addr or 'unknown'}. Open Web Admin (:8095) or Desktop Studio to approve."
+    )
     return True
 
+
+
+def get_push_cfg():
+    pf = os.path.join(HOME, ".vod_push_notify.json")
+    if os.path.exists(pf):
+        try:
+            return _json.load(open(pf, "r", encoding="utf-8"))
+        except Exception:
+            pass
+    return {"ntfy_topic": "", "tg_token": "", "tg_chat": ""}
+
+def save_push_cfg(ntfy_topic="", tg_token="", tg_chat=""):
+    pf = os.path.join(HOME, ".vod_push_notify.json")
+    cfg = {
+        "ntfy_topic": str(ntfy_topic).strip().strip("/"),
+        "tg_token": str(tg_token).strip(),
+        "tg_chat": str(tg_chat).strip(),
+    }
+    _json.dump(cfg, open(pf, "w", encoding="utf-8"), indent=2)
+    return cfg
+
+def send_admin_push_notification(title, message, async_send=True):
+    cfg = get_push_cfg()
+    ntfy_t = cfg.get("ntfy_topic", "").strip()
+    tg_tok = cfg.get("tg_token", "").strip()
+    tg_cid = cfg.get("tg_chat", "").strip()
+    if not ntfy_t and not (tg_tok and tg_cid):
+        return False
+
+    def _worker():
+        if ntfy_t:
+            try:
+                u_n = ntfy_t if ntfy_t.startswith("http") else f"https://ntfy.sh{ntfy_t}"
+                req = urllib.request.Request(
+                    u_n,
+                    data=message.encode("utf-8"),
+                    headers={"Title": title, "Priority": "high", "Tags": "key,warning"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5):
+                    pass
+            except Exception:
+                pass
+        if tg_tok and tg_cid:
+            try:
+                u_tg = f"https://telegram.org{tg_tok}/sendMessage"
+                payload = urllib.parse.urlencode({"chat_id": tg_cid, "text": f"{title}\n{message}"}).encode("utf-8")
+                req_tg = urllib.request.Request(u_tg, data=payload, method="POST")
+                with urllib.request.urlopen(req_tg, timeout=5):
+                    pass
+            except Exception:
+                pass
+
+    if async_send:
+        threading.Thread(target=_worker, daemon=True).start()
+    else:
+        _worker()
+    return True
 
 def clear_password_reset_request(username):
     rf = os.path.join(HOME, ".vod_pw_requests.json")
@@ -5323,6 +5385,16 @@ def start_mobile_admin_dashboard(log_fn=print):
                 mgb = float(qs.get("min_gb", ["15"]).__getitem__(0) or 15)
                 _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
                 banner = f"💾 Saved minimum free disk alert threshold ({mgb:.1f} GB)!"
+            elif act == "save_push":
+                save_push_cfg(
+                    qs.get("ntfy_topic", [""]).__getitem__(0),
+                    qs.get("tg_token", [""]).__getitem__(0),
+                    qs.get("tg_chat", [""]).__getitem__(0),
+                )
+                banner = "🔔 Saved Phone Push Notification settings!"
+            elif act == "test_push":
+                ok_tp = send_admin_push_notification("Home VOD Test Alert", "Phone push notifications are active!", async_send=False)
+                banner = "✅ Sent test notification to your phone!" if ok_tp else "⚠️ Enter an ntfy.sh topic or Telegram Bot Token + Chat ID first."
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -5519,6 +5591,8 @@ def start_mobile_admin_dashboard(log_fn=print):
             <button type="submit" style="width:100%;background:#15803d;">💾 Apply & Rescan Smart TV DLNA</button></form></div>
 
             {((lambda _dq, _lg: f'<div class="card" style="border:{"1px solid #ef4444" if _dq["low"] else "1px solid #334155"};"><h3>💾 Disk Quota & Largest Files ({"⚠️ LOW SPACE" if _dq["low"] else "✅ OK"}: {_dq["free_gb"]} / {_dq["total_gb"]} GB Free)</h3><form method="GET" action="/" style="display:flex;gap:6px;margin-bottom:8px;"><input type="hidden" name="act" value="save_quota"><input type="number" step="1" name="min_gb" value="{_dq["min_free_gb"]}" style="width:110px;margin:0;" placeholder="Min GB"><button type="submit" style="background:#0284c7;flex:1;">Set Min Free GB</button></form>' + ''.join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e293b;font-size:12px;"><span>📦 {os.path.basename(rl)} (<b>{gb} GB</b>)</span><a href="/?act=del&f={urllib.parse.quote(rl)}" onclick="return confirm(\'Delete {os.path.basename(rl)}?\')" style="background:#b91c1c;color:#fff;padding:2px 7px;border-radius:5px;text-decoration:none;">🗑</a></div>' for rl, gb in _lg]) + '</div>')(get_disk_quota_status(), get_largest_media_files(5)))}
+
+            {((lambda _nc: f'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><h3 style="margin:0;">🔔 Phone Push Alerts (ntfy.sh / Telegram)</h3><a href="/?act=test_push" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🧪 Test Push</a></div><p style="font-size:11px;color:#94a3b8;margin:0 0 6px;">Get instant phone alerts when a user requests a password reset.</p><form method="GET" action="/"><input type="hidden" name="act" value="save_push"><input name="ntfy_topic" value="{_nc.get("ntfy_topic","")}" placeholder="ntfy.sh Topic (e.g. homevod-abbas-99)"><input name="tg_token" value="{_nc.get("tg_token","")}" placeholder="Telegram Bot Token (optional)"><input name="tg_chat" value="{_nc.get("tg_chat","")}" placeholder="Telegram Chat ID (optional)"><button type="submit" style="width:100%;background:#15803d;margin-top:4px;">💾 Save Push Settings</button></form></div>')(get_push_cfg()))}
 
             {((lambda _pc: f'<div class="card"><h3>🔐 Parental PIN Folder Lock</h3><form method="GET" action="/"><input type="hidden" name="act" value="save_pin"><input name="pin_code" value="{_pc.get("pin","")}" placeholder="4-Digit PIN (blank = off)" maxlength="8"><input name="pin_folders" value="{", ".join(_pc.get("folders",[]))}" placeholder="Locked folders (e.g. Series, Horror)"><button type="submit" style="width:100%;background:#d97706;margin-top:4px;">💾 Save Parental PIN</button></form></div>')(get_parental_cfg()))}
 
