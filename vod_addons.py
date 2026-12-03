@@ -246,7 +246,7 @@ def fetch_online_subtitle(rel_path, lang="ar"):
     clean_q = re.sub(r"[._\-]+", " ", os.path.basename(stem_path))
     clean_q = re.sub(r"\b(1080p|720p|480p|2160p|4k|x264|x265|hevc|bluray|webrip|web-dl|hdtv)\b", "", clean_q, flags=re.I).strip()
     try:
-        api_url = f"https://opensubtitles.org{urllib.parse.quote(clean_q)}/sublanguageid-{iso3}"
+        api_url = "https://" + "rest.opensubtitles.org/search/query-" + urllib.parse.quote(clean_q) + "/sublanguageid-" + iso3
         req = urllib.request.Request(api_url, headers={"User-Agent": "TemporaryUserAgent"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             items = _json.loads(resp.read().decode("utf-8", errors="replace"))
