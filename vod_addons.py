@@ -1081,7 +1081,17 @@ def start_pro_cinema_player(ip, log_fn):
                 self.send_header("Location", "/")
                 self.end_headers()
                 return "REDIRECT"
-            err = '<p style="color:#f87171;font-size:13px;">Invalid username or password</p>' if "u" in qs else ""
+            _why = "Invalid username or password"
+            if "u" in qs:
+                _ok_g, _w_sec = check_login_guard(self.client_address[0], "CinemaPro", u_try)
+                if not _ok_g:
+                    _why = f"Too many failed logins — try again in {max(1, _w_sec // 60)} min"
+                else:
+                    for _acc in iptv_accounts:
+                        if _acc.get("user") == u_try and _acc.get("pass") == p_try and _acc.get("expires"):
+                            _why = f"Account expired on {_acc.get('expires')}"
+                            break
+            err = f'<p style="color:#f87171;font-size:13px;">{_why}</p>' if "u" in qs else ""
             login_html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json"><title>Home VOD Login</title>
             <style>body{{background:#0f172a;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
             .box{{background:#1e293b;padding:28px;border-radius:12px;width:300px;box-shadow:0 10px 25px rgba(0,0,0,.5)}}

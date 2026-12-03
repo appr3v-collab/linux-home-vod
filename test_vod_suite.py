@@ -564,5 +564,25 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("Home VOD Login", after_lo)
             self.assertTrue(vod_addons.check_web_conn_limit("one_dev", "10.88.88.5")[0])
 
+
+    def test_18_login_failure_reason_messages(self):
+        port = self._free_port()
+        orig_srv = _RealThreadingServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            exp_html = urllib.request.urlopen(f"{base}/?u=expired_u&p=123").read().decode("utf-8")
+            self.assertIn("Account expired on 2020-01-01", exp_html)
+
+            bad_html = urllib.request.urlopen(f"{base}/?u=one_dev&p=wrongpass").read().decode("utf-8")
+            self.assertIn("Invalid username or password", bad_html)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
