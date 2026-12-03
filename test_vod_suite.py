@@ -347,5 +347,38 @@ class TestVODFullSuite(unittest.TestCase):
             unlocked_html = op.open(f"{base}/?play=Series/RestrictedShow.mp4&pin=4321").read().decode("utf-8")
             self.assertIn('<video id="vp"', unlocked_html)
 
+
+    def test_12_watch_party_sync(self):
+        # 1. Unit test: host updates party room timestamp & pause state
+        st = vod_addons.update_watch_party("room88", "Movies/AllowedFilm.mp4", 315.4, True, "abbas")
+        self.assertEqual(st["rel"], "Movies/AllowedFilm.mp4")
+        self.assertAlmostEqual(st["pos"], 315.4)
+        self.assertTrue(st["paused"])
+
+        fetched = vod_addons.get_watch_party("room88")
+        self.assertEqual(fetched["host"], "abbas")
+
+        # 2. HTTP integration test: host posts position via /api/party and guest receives synced state
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=unlim_dev&p=123").read()
+
+            op.open(f"{base}/api/party?room=live42&rel=Movies/AllowedFilm.mp4&pos=88.5&paused=0").read()
+            guest_sync = json.loads(op.open(f"{base}/api/party?room=live42").read().decode("utf-8"))
+            self.assertAlmostEqual(guest_sync["pos"], 88.5)
+            self.assertFalse(guest_sync["paused"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

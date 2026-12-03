@@ -12,6 +12,40 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def update_watch_party(room_id, rel_path="", pos_sec=0.0, paused=False, host_user=""):
+    pf = os.path.join(HOME, ".vod_watch_parties.json")
+    try:
+        db = _json.load(open(pf, "r", encoding="utf-8")) if os.path.exists(pf) else {}
+    except Exception:
+        db = {}
+    now_t = time.time()
+    db = {k: v for k, v in db.items() if (now_t - v.get("updated", 0)) < 14400}
+    cur = db.get(room_id, {})
+    if rel_path:
+        cur["rel"] = rel_path
+    cur["pos"] = float(pos_sec)
+    cur["paused"] = bool(paused)
+    if host_user:
+        cur["host"] = host_user
+    cur["updated"] = now_t
+    db[room_id] = cur
+    _json.dump(db, open(pf, "w", encoding="utf-8"), indent=2)
+    return cur
+
+def get_watch_party(room_id):
+    pf = os.path.join(HOME, ".vod_watch_parties.json")
+    if not room_id or not os.path.exists(pf):
+        return None
+    try:
+        db = _json.load(open(pf, "r", encoding="utf-8"))
+        rec = db.get(room_id)
+        if rec and (time.time() - rec.get("updated", 0)) < 14400:
+            return rec
+    except Exception:
+        pass
+    return None
+
 def get_parental_cfg():
     pf = os.path.join(HOME, ".vod_parental.json")
     if os.path.exists(pf):
@@ -1033,6 +1067,24 @@ def start_pro_cinema_player(ip, log_fn):
                 self.end_headers()
                 self.wfile.write(_json.dumps(u_st).encode("utf-8"))
                 return
+            if parsed_u.path == "/api/party":
+                qs_p = urllib.parse.parse_qs(parsed_u.query)
+                rm = qs_p.get("room", [""]).__getitem__(0).strip()
+                if "pos" in qs_p and rm:
+                    st_p = update_watch_party(
+                        rm,
+                        qs_p.get("rel", [""]).__getitem__(0),
+                        float(qs_p.get("pos", ["0"]).__getitem__(0) or 0),
+                        qs_p.get("paused", ["0"]).__getitem__(0) == "1",
+                        getattr(self, "_cur_user", "host")
+                    )
+                else:
+                    st_p = get_watch_party(rm) or {}
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(_json.dumps(st_p).encode("utf-8"))
+                return
             if parsed_u.path == "/api/share":
                 qs_sh = urllib.parse.parse_qs(parsed_u.query)
                 rel_sh = qs_sh.get("rel", [""]).__getitem__(0).strip()
@@ -1190,10 +1242,20 @@ def start_pro_cinema_player(ip, log_fn):
                     <button onclick="document.getElementById('vp').playbackRate=2.0">2.0x</button>
                     <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a>
                     <button type="button" onclick="fetch('/api/share?rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>prompt('24-Hour Guest Watch Link (Copy & Share):', d.url))" style="background:#0284c7;">🔗 Share 24h Link</button>
+                    <button type="button" onclick="let rm=Math.random().toString(36).slice(2,8);location.href='/?play='+encodeURIComponent('{play_rel}')+'&party='+rm+'&host=1'" style="background:#7c3aed;">🎉 Watch Party</button>
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
                   <script>
                     const v=document.getElementById('vp'), k='vod_pos_{safe_key}';
+                    const uParams=new URLSearchParams(location.search), pRoom=uParams.get('party'), isHost=uParams.get('host')==='1';
+                    if(pRoom){{
+                      if(isHost){{
+                        prompt('Share this Watch Party link with friends:', location.origin+'/?play='+encodeURIComponent('{play_rel}')+'&party='+pRoom);
+                        setInterval(()=>{{if(v)fetch('/api/party?room='+pRoom+'&rel='+encodeURIComponent('{play_rel}')+'&pos='+v.currentTime+'&paused='+(v.paused?1:0));}},2500);
+                      }}else{{
+                        setInterval(()=>{{fetch('/api/party?room='+pRoom).then(r=>r.json()).then(d=>{{if(v&&d.pos!==undefined){{if(Math.abs(v.currentTime-d.pos)>2.5)v.currentTime=d.pos;if(d.paused&&!v.paused)v.pause();if(!d.paused&&v.paused)v.play();}}}});}},2500);
+                      }}
+                    }}
                     v.addEventListener('loadedmetadata',()=>{{const s=localStorage.getItem(k); if(s && parseFloat(s)>5) v.currentTime=parseFloat(s);}});
                     v.addEventListener('timeupdate',()=>{{if(v.currentTime>5) localStorage.setItem(k, v.currentTime);}});
                   </script>
