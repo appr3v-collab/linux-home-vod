@@ -1098,13 +1098,6 @@ def start_pro_cinema_player(ip, log_fn):
 
         def do_GET(self):
             if urllib.parse.urlparse(self.path).path == "/logout":
-                self.send_response(302)
-                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
-                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-                self.send_header("Location", "/")
-                self.end_headers()
-                return
-            if urllib.parse.urlparse(self.path).path == "/logout":
                 try:
                     _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
                     if os.path.exists(_sf_lo):
