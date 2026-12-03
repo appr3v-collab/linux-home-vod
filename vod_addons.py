@@ -231,6 +231,35 @@ def remove_offline_live_channels():
                 out.write(f"{ext_l}\n{url_l}\n")
     return removed
 
+
+def find_movie_subtitles(rel_path):
+    if not rel_path:
+        return []
+    full_v = os.path.join(MEDIA_DIR, rel_path)
+    v_dir = os.path.dirname(full_v)
+    stem = os.path.splitext(os.path.basename(full_v))[0]
+    if not os.path.isdir(v_dir):
+        return []
+    tracks = []
+    for fn in sorted(os.listdir(v_dir)):
+        low = fn.lower()
+        if not (low.endswith(".srt") or low.endswith(".vtt")):
+            continue
+        if not fn.startswith(stem):
+            continue
+        suffix = fn[len(stem):].lower()
+        if suffix not in (".srt", ".vtt") and not suffix.startswith("."):
+            continue
+        lang = "und"
+        label = "Subtitles"
+        if ".ar." in suffix or "arabic" in suffix:
+            lang, label = "ar", "Arabic (العربية)"
+        elif ".en." in suffix or "english" in suffix:
+            lang, label = "en", "English"
+        rel_sub = os.path.relpath(os.path.join(v_dir, fn), MEDIA_DIR).replace("\\", "/")
+        tracks.append({"rel": rel_sub, "lang": lang, "label": label, "default": len(tracks) == 0})
+    return tracks
+
 def get_next_episode_rel(rel_path):
     if not rel_path:
         return None
