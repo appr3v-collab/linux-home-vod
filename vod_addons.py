@@ -232,6 +232,53 @@ def remove_offline_live_channels():
     return removed
 
 
+
+def fetch_online_subtitle(rel_path, lang="ar"):
+    if not rel_path:
+        return False, "No video selected."
+    full_v = os.path.join(MEDIA_DIR, rel_path)
+    if not os.path.exists(full_v):
+        return False, "Video file not found."
+    lang_c = "ar" if str(lang).lower().startswith("ar") else "en"
+    iso3 = "ara" if lang_c == "ar" else "eng"
+    stem_path = os.path.splitext(full_v)[0]
+    out_srt = f"{stem_path}.{lang_c}.srt"
+    clean_q = re.sub(r"[._\-]+", " ", os.path.basename(stem_path))
+    clean_q = re.sub(r"\b(1080p|720p|480p|2160p|4k|x264|x265|hevc|bluray|webrip|web-dl|hdtv)\b", "", clean_q, flags=re.I).strip()
+    try:
+        api_url = f"https://opensubtitles.org{urllib.parse.quote(clean_q)}/sublanguageid-{iso3}"
+        req = urllib.request.Request(api_url, headers={"User-Agent": "TemporaryUserAgent"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            items = _json.loads(resp.read().decode("utf-8", errors="replace"))
+        if not items:
+            return False, f"No {lang_c.upper()} subtitles found for '{clean_q}'."
+        dl_link = items[0].get("SubDownloadLink", "")
+        if not dl_link:
+            return False, "Subtitle download link missing."
+        req_dl = urllib.request.Request(dl_link, headers={"User-Agent": "TemporaryUserAgent"})
+        with urllib.request.urlopen(req_dl, timeout=10) as dl_resp:
+            raw_bytes = dl_resp.read()
+        if dl_link.endswith(".gz") or raw_bytes[:2] == b"\x1f\x8b":
+            import gzip as _gz
+            srt_bytes = _gz.decompress(raw_bytes)
+        elif raw_bytes[:2] == b"PK":
+            import io as _io, zipfile as _zf
+            with _zf.ZipFile(_io.BytesIO(raw_bytes)) as zf:
+                srts = [n for n in zf.namelist() if n.lower().endswith(".srt")]
+                if not srts:
+                    return False, "Archive contained no .srt file."
+                srt_bytes = zf.read(srts[0])
+        else:
+            srt_bytes = raw_bytes
+        try:
+            txt_s = srt_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            txt_s = srt_bytes.decode("cp1256", errors="replace")
+        open(out_srt, "w", encoding="utf-8").write(txt_s)
+        return True, f"Downloaded {os.path.basename(out_srt)}!"
+    except Exception as e:
+        return False, f"Subtitle fetch failed: {e}"
+
 def find_movie_subtitles(rel_path):
     if not rel_path:
         return []
@@ -1353,6 +1400,16 @@ def start_pro_cinema_player(ip, log_fn):
                 </div></body></html>""".encode("utf-8"))
                 return
             parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/api/fetch_sub":
+                qs_fs = urllib.parse.parse_qs(parsed_u.query)
+                rel_fs = qs_fs.get("rel", [""]).__getitem__(0)
+                lang_fs = qs_fs.get("lang", ["ar"]).__getitem__(0)
+                ok_fs, msg_fs = fetch_online_subtitle(rel_fs, lang_fs)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(_json.dumps({"ok": ok_fs, "msg": msg_fs}).encode("utf-8"))
+                return
             if parsed_u.path == "/api/chpw":
                 qs_pw = urllib.parse.parse_qs(parsed_u.query)
                 cur_u = getattr(self, "_cur_user", "")
@@ -1558,6 +1615,8 @@ def start_pro_cinema_player(ip, log_fn):
                     <a href="vlc://{v_url}" style="background:#ea580c;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">📱 Open in VLC</a>
                     <button type="button" onclick="fetch('/api/share?rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>prompt('24-Hour Guest Watch Link (Copy & Share):', d.url))" style="background:#0284c7;">🔗 Share 24h Link</button>
                     <button type="button" onclick="let rm=Math.random().toString(36).slice(2,8);location.href='/?play='+encodeURIComponent('{play_rel}')+'&party='+rm+'&host=1'" style="background:#7c3aed;">🎉 Watch Party</button>
+                    <button type="button" onclick="this.textContent='⏳ AR...';fetch('/api/fetch_sub?lang=ar&rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>{alert(d.msg);if(d.ok)location.reload();else this.textContent='🌐 Sub (AR)';})" style="background:#0f766e;">🌐 Sub (AR)</button>
+                    <button type="button" onclick="this.textContent='⏳ EN...';fetch('/api/fetch_sub?lang=en&rel='+encodeURIComponent('{play_rel}')).then(r=>r.json()).then(d=>{alert(d.msg);if(d.ok)location.reload();else this.textContent='🌐 Sub (EN)';})" style="background:#0f766e;">🌐 Sub (EN)</button>
                     {((lambda _nxt: f'<a id="next-ep-btn" href="/?play={urllib.parse.quote(_nxt)}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">⏭ Next: {os.path.splitext(os.path.basename(_nxt))[0]}</a>' if _nxt else '')(get_next_episode_rel(play_rel)))}
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>

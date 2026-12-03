@@ -826,5 +826,31 @@ class TestVODFullSuite(unittest.TestCase):
                 urllib.request.urlopen(req_ban)
             self.assertEqual(ctx.exception.code, 429)
 
+
+    def test_28_subtitle_fetcher_ar_en(self):
+        import gzip
+        sample_srt = "1\n00:00:01,000 --> 00:00:03,000\nترجمة عربية تلقائية\n".encode("utf-8")
+        gz_payload = gzip.compress(sample_srt)
+
+        class FakeSubResp:
+            def __init__(self, raw): self.raw = raw
+            def read(self): return self.raw
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        def fake_sub_open(req, timeout=8):
+            if "rest.opensubtitles.org" in req.full_url:
+                return FakeSubResp(json.dumps([{"SubDownloadLink": "https://opensubtitles.org"}]).encode("utf-8"))
+            return FakeSubResp(gz_payload)
+
+        with patch.object(vod_addons.urllib.request, "urlopen", side_effect=fake_sub_open):
+            ok, msg = vod_addons.fetch_online_subtitle("Movies/AllowedFilm.mp4", "ar")
+            self.assertTrue(ok)
+            self.assertIn("AllowedFilm.ar.srt", msg)
+
+        ar_file = os.path.join(vod_addons.MEDIA_DIR, "Movies", "AllowedFilm.ar.srt")
+        self.assertTrue(os.path.exists(ar_file))
+        self.assertIn("ترجمة عربية تلقائية", open(ar_file, encoding="utf-8").read())
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
