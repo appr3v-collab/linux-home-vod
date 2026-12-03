@@ -3692,7 +3692,64 @@ WantedBy=multi-user.target
     iu_card.pack(fill="x", pady=8)
     ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Expiration Dates, Folder Permissions & QR Invites)", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
 
-    # Live Password Reset Alert Banner & Quick-Reset Bar
+    # Live Family Media Requests Alert Banner & 1-Tap Download Bar
+    mreq_bar = tk.Frame(iu_card, bg="#0c4a6e", highlightbackground="#38bdf8", highlightthickness=1, padx=10, pady=6)
+    mreq_var = tk.StringVar(value="")
+    tk.Label(mreq_bar, textvariable=mreq_var, bg="#0c4a6e", fg="#e0f2fe", font=("Sans", 9, "bold")).pack(side="left", padx=(0, 8))
+    mreq_sel_var = tk.StringVar(value="")
+    mreq_cb = ttk.Combobox(mreq_bar, textvariable=mreq_sel_var, width=26, state="readonly")
+    mreq_cb.pack(side="left", padx=(0, 6))
+    _mreq_id_map = {}
+    _last_mreq_count = [-1]
+
+    def refresh_media_req_banner():
+        rf_m = os.path.join(HOME, ".vod_media_requests.json")
+        reqs = []
+        if os.path.exists(rf_m):
+            try:
+                reqs = _json.load(open(rf_m, "r", encoding="utf-8"))
+            except Exception:
+                reqs = []
+        _mreq_id_map.clear()
+        if reqs:
+            labels = []
+            for r in reqs:
+                lbl = f"{r.get('title','')} (by {r.get('user','Viewer')})"
+                labels.append(lbl)
+                _mreq_id_map[lbl] = r.get("id", "")
+            mreq_cb.configure(values=labels)
+            if mreq_sel_var.get() not in _mreq_id_map and labels:
+                mreq_sel_var.set(labels[0])
+            mreq_var.set(f"🎬 Family Media Requests ({len(reqs)}):")
+            if not mreq_bar.winfo_ismapped():
+                mreq_bar.pack(fill="x", pady=(0, 6), before=iu_row)
+            if len(reqs) > _last_mreq_count[0] and _last_mreq_count[0] != -1 and hasattr(app_ref, "show_toast"):
+                app_ref.show_toast(f"🎬 New movie request: {reqs[0].get('title','')}!")
+        else:
+            if mreq_bar.winfo_ismapped():
+                mreq_bar.pack_forget()
+        _last_mreq_count[0] = len(reqs)
+
+    def download_selected_media_req():
+        rid = _mreq_id_map.get(mreq_sel_var.get(), "")
+        if not rid:
+            return
+        ok_d, msg_d = start_media_request_download(rid)
+        refresh_media_req_banner()
+        app_ref.log(f"[MEDIA REQ] {msg_d}")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(msg_d)
+
+    def clear_selected_media_req():
+        rid = _mreq_id_map.get(mreq_sel_var.get(), "")
+        if rid:
+            clear_media_request(rid)
+            refresh_media_req_banner()
+
+    ttk.Button(mreq_bar, text="⬇ Download", command=download_selected_media_req, style="Accent.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(mreq_bar, text="✓ Done", command=clear_selected_media_req, width=8).pack(side="left")
+
+        # Live Password Reset Alert Banner & Quick-Reset Bar
     pwr_bar = tk.Frame(iu_card, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=10, pady=6)
     pwr_var = tk.StringVar(value="")
     tk.Label(pwr_bar, textvariable=pwr_var, bg="#451a03", fg="#fde68a", font=("Sans", 9, "bold")).pack(side="left", padx=(0, 8))
@@ -3764,6 +3821,7 @@ WantedBy=multi-user.target
 
     def _poll_pw_resets():
         if tab_settings.winfo_exists():
+            refresh_media_req_banner()
             refresh_pw_reset_banner()
             tab_settings.after(5000, _poll_pw_resets)
 

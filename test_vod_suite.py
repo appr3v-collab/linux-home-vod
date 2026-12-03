@@ -985,5 +985,11 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertEqual(md.get("year"), "2024")
         self.assertEqual(md.get("genre"), "Sci-Fi")
 
+
+    def test_36_desktop_media_requests_banner(self):
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vod_addons.py"), "r", encoding="utf-8").read()
+        self.assertIn("Family Media Requests (", src)
+        self.assertIn("download_selected_media_req", src)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
