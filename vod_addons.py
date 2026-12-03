@@ -1854,7 +1854,7 @@ def start_pro_cinema_player(ip, log_fn):
                     {((lambda _nxt: f'<a id="next-ep-btn" href="/?play={urllib.parse.quote(_nxt)}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">⏭ Next: {os.path.splitext(os.path.basename(_nxt))[0]}</a>' if _nxt else '')(get_next_episode_rel(play_rel)))}
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
                   </div>
-                  {((lambda _md: f'<div style="margin-top:8px;padding:8px 10px;background:#0f172a;border-radius:8px;font-size:12px;color:#cbd5e1;"><b style="color:#38bdf8;">{_md.get("title","")}</b> {f"({_md.get(\'year\')})" if _md.get("year") else ""} {f"• {_md.get(\'genre\')}" if _md.get("genre") else ""}<div style="color:#94a3b8;margin-top:3px;">{_md.get("summary","")}</div></div>' if _md.get("summary") or _md.get("year") else '')(get_media_metadata(play_rel)))}
+                  {((lambda _md: f'<div style="margin-top:8px;padding:8px 10px;background:#0f172a;border-radius:8px;font-size:12px;color:#cbd5e1;"><b style="color:#38bdf8;">{_md.get("title","")}</b> {f"({_md.get("year")})" if _md.get("year") else ""} {f"• {_md.get("genre")}" if _md.get("genre") else ""}<div style="color:#94a3b8;margin-top:3px;">{_md.get("summary","")}</div></div>' if _md.get("summary") or _md.get("year") else '')(get_media_metadata(play_rel)))}
                   <div style="display:none;">
                   </div>
                   <script>
