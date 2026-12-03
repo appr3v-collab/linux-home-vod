@@ -488,5 +488,43 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertIn("Working News HD", m3u_after)
         self.assertNotIn("Dead Sports Feed", m3u_after)
 
+
+    def test_15_disk_quota_and_cleanup(self):
+        # 1. Unit test: verify low-space alert triggers when min_free_gb exceeds actual free space
+        json.dump({"min_free_gb": 999999.0}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
+        st_low = vod_addons.get_disk_quota_status()
+        self.assertTrue(st_low["low"])
+
+        json.dump({"min_free_gb": 0.01}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
+        st_ok = vod_addons.get_disk_quota_status()
+        self.assertFalse(st_ok["low"])
+
+        # 2. Verify largest media files sorting
+        big_f = os.path.join(vod_addons.MEDIA_DIR, "Movies", "HugeBlockbuster.mp4")
+        open(big_f, "wb").write(b"0" * 50000)
+        largest = vod_addons.get_largest_media_files(5)
+        self.assertEqual(largest[0][0], "Movies/HugeBlockbuster.mp4")
+
+        # 3. HTTP integration test: Web Admin saves quota & displays Disk Quota card
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = socketserver.ThreadingTCPServer
+        def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp),              patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp),              patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+            dash = op.open(f"{base}/?act=save_quota&min_gb=25").read().decode("utf-8")
+            self.assertIn("Disk Quota & Largest Files", dash)
+            self.assertIn("HugeBlockbuster.mp4", dash)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

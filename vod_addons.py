@@ -15,6 +15,40 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def get_disk_quota_status():
+    qf = os.path.join(HOME, ".vod_disk_quota.json")
+    min_gb = 15.0
+    if os.path.exists(qf):
+        try:
+            min_gb = float(_json.load(open(qf, "r", encoding="utf-8")).get("min_free_gb", 15.0))
+        except Exception:
+            pass
+    target_dir = MEDIA_DIR if os.path.exists(MEDIA_DIR) else HOME
+    st = shutil.disk_usage(target_dir)
+    free_gb = round(st.free / (1024 ** 3), 2)
+    total_gb = round(st.total / (1024 ** 3), 2)
+    return {"free_gb": free_gb, "total_gb": total_gb, "min_free_gb": min_gb, "low": free_gb < min_gb}
+
+def get_largest_media_files(limit=5):
+    items = []
+    if not os.path.exists(MEDIA_DIR):
+        return items
+    for r, _, fls in os.walk(MEDIA_DIR):
+        if ".posters" in r:
+            continue
+        for fn in fls:
+            if fn.lower().endswith(VALID_EXTS):
+                fp = os.path.join(r, fn)
+                try:
+                    sz = os.path.getsize(fp)
+                    rel = os.path.relpath(fp, MEDIA_DIR)
+                    items.append((rel, round(sz / (1024 ** 3), 2), sz))
+                except Exception:
+                    pass
+    items.sort(key=lambda x: x[2], reverse=True)
+    return [(rel, gb) for rel, gb, _ in items[:limit]]
+
 def probe_live_channels_sync(timeout_sec=3.0):
     m3u_f = os.path.join(HOME, "live_channels.m3u")
     hf = os.path.join(HOME, ".vod_live_health.json")
@@ -5008,6 +5042,10 @@ def start_mobile_admin_dashboard(log_fn=print):
             elif act == "clean_dead_tv":
                 rem_n = remove_offline_live_channels()
                 banner = f"🧹 Removed {rem_n} offline Live TV channel(s)!"
+            elif act == "save_quota":
+                mgb = float(qs.get("min_gb", ["15"]).__getitem__(0) or 15)
+                _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
+                banner = f"💾 Saved minimum free disk alert threshold ({mgb:.1f} GB)!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -5198,6 +5236,8 @@ def start_mobile_admin_dashboard(log_fn=print):
             {"".join([f'<label style="background:#0f172a;border:1px solid #334155;padding:5px 9px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:5px;"><input type="checkbox" name="dlna_f" value="{rf}" style="width:auto;margin:0;" {"checked" if rf in (_json.load(open(os.path.join(HOME, ".vod_dlna_folders.json"))) if os.path.exists(os.path.join(HOME, ".vod_dlna_folders.json")) else ["Movies", "Series"]) else ""}> {rf}</label>' for rf in ([b for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b))] + [f"{b}/{s}" for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b)) for s in sorted(os.listdir(os.path.join(MEDIA_DIR, b))) if not s.startswith(".") and os.path.isdir(os.path.join(MEDIA_DIR, b, s))])])}
             </div>
             <button type="submit" style="width:100%;background:#15803d;">💾 Apply & Rescan Smart TV DLNA</button></form></div>
+
+            {((lambda _dq, _lg: f'<div class="card" style="border:{"1px solid #ef4444" if _dq["low"] else "1px solid #334155"};"><h3>💾 Disk Quota & Largest Files ({"⚠️ LOW SPACE" if _dq["low"] else "✅ OK"}: {_dq["free_gb"]} / {_dq["total_gb"]} GB Free)</h3><form method="GET" action="/" style="display:flex;gap:6px;margin-bottom:8px;"><input type="hidden" name="act" value="save_quota"><input type="number" step="1" name="min_gb" value="{_dq["min_free_gb"]}" style="width:110px;margin:0;" placeholder="Min GB"><button type="submit" style="background:#0284c7;flex:1;">Set Min Free GB</button></form>' + ''.join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e293b;font-size:12px;"><span>📦 {os.path.basename(rl)} (<b>{gb} GB</b>)</span><a href="/?act=del&f={urllib.parse.quote(rl)}" onclick="return confirm(\'Delete {os.path.basename(rl)}?\')" style="background:#b91c1c;color:#fff;padding:2px 7px;border-radius:5px;text-decoration:none;">🗑</a></div>' for rl, gb in _lg]) + '</div>')(get_disk_quota_status(), get_largest_media_files(5)))}
 
             {((lambda _pc: f'<div class="card"><h3>🔐 Parental PIN Folder Lock</h3><form method="GET" action="/"><input type="hidden" name="act" value="save_pin"><input name="pin_code" value="{_pc.get("pin","")}" placeholder="4-Digit PIN (blank = off)" maxlength="8"><input name="pin_folders" value="{", ".join(_pc.get("folders",[]))}" placeholder="Locked folders (e.g. Series, Horror)"><button type="submit" style="width:100%;background:#d97706;margin-top:4px;">💾 Save Parental PIN</button></form></div>')(get_parental_cfg()))}
 
