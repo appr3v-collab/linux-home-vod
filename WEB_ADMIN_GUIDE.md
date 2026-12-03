@@ -106,3 +106,8 @@ Creates and manages family/guest viewer logins (`~/.vod_iptv_users.json`) that c
   2. An external IP triggers a 15-minute brute-force login lockout.
   3. Free disk space drops below your configured minimum GB threshold.
 - **Offline QR Invites & Multi-Folder Permissions:** Tap **📱 QR** next to any viewer account to open an offline `/qr.png` auto-login QR modal, or check any subset of folders when creating/updating accounts.
+
+## Family Media Requests, 1-Tap Renewal & Duplicate Scanner
+- **Family Media Requests (`🎬 Family Media Requests`):** View incoming title requests submitted from `:8093` and clear them with **✓ Done** once downloaded.
+- **1-Tap Account Renewal (`+30d` / `+1y`):** Extend any IPTV viewer's expiration date directly from the user list without typing dates manually.
+- **Library Health & Duplicate Scanner (`🧹 Library Health & Duplicate Scanner`):** Automatically detects broken `<100 KB` video files and duplicate copies across folders so you can reclaim storage in one tap.

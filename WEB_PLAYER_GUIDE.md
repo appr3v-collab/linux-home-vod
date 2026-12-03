@@ -51,3 +51,7 @@ This guide describes every feature, navigation bar control, player mode, and syn
 
 ## Multi-Language Subtitles (`AR` / `EN`)
 - Place `<MovieName>.ar.srt` and `<MovieName>.en.srt` alongside any video in `~/media`. Cinema Pro (`:8093`) automatically converts both files to WebVTT (`/sub.vtt`) and lists **Arabic (العربية)** and **English** inside the player's **CC** menu.
+
+## 1-Click Subtitle Fetcher & Family Title Requests
+- **Fetch Subtitles (`🌐 Sub (AR)` / `🌐 Sub (EN)`):** While watching any movie on `:8093`, click **🌐 Sub (AR)** or **🌐 Sub (EN)** to search, download, and attach Arabic or English subtitles automatically.
+- **Request a Movie or Show (`🎬 Request Title`):** Tap **🎬 Request Title** in the top bar to submit a movie/series request directly to the Admin's phone and Web Admin dashboard.
