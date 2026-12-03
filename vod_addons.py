@@ -1021,7 +1021,7 @@ def start_pro_cinema_player(ip, log_fn):
                 except Exception:
                     pass
             u_ok, p_ok = "abbas", "123"
-            xt_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py")
+            xt_f = (os.path.join(HOME, "xtream_server.py") if os.path.exists(os.path.join(HOME, "xtream_server.py")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py"))
             if os.path.exists(xt_f):
                 try:
                     xt_txt = open(xt_f, "r", encoding="utf-8").read()
@@ -3118,7 +3118,7 @@ WantedBy=multi-user.target
         app_ref.cfg["port"] = p_str
         app_ref.save_credentials()
         if p_str != "8080":
-            apply_custom_port(p_str, os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py"), app_ref.log, app_ref.start_all)
+            apply_custom_port(p_str, (os.path.join(HOME, "xtream_server.py") if os.path.exists(os.path.join(HOME, "xtream_server.py")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py")), app_ref.log, app_ref.start_all)
 
     def copy_admin_info():
         lan_ip = app_ref.ip_var.get()
@@ -4901,7 +4901,7 @@ def start_mobile_admin_dashboard(log_fn=print):
 
         def get_creds(self):
             u_ok, p_ok = "abbas", "123"
-            xt_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py")
+            xt_f = (os.path.join(HOME, "xtream_server.py") if os.path.exists(os.path.join(HOME, "xtream_server.py")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py"))
             if os.path.exists(xt_f):
                 try:
                     xt_txt = open(xt_f, "r", encoding="utf-8").read()
@@ -5180,7 +5180,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             elif act == "chpass":
                 new_u = qs.get("nu", [""]).__getitem__(0).strip()
                 new_p = qs.get("np", [""]).__getitem__(0).strip()
-                xt_f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py")
+                xt_f = (os.path.join(HOME, "xtream_server.py") if os.path.exists(os.path.join(HOME, "xtream_server.py")) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py"))
                 if new_u and new_p and os.path.exists(xt_f):
                     txt = open(xt_f, "r", encoding="utf-8").read()
                     txt = re.sub(r'^USERNAME\s*=\s*["\'][^"\']+["\']', f'USERNAME = "{new_u}"', txt, flags=re.M)
