@@ -495,7 +495,6 @@ class TestVODFullSuite(unittest.TestCase):
 
 
     def test_15_disk_quota_and_cleanup(self):
-        # 1. Unit test: verify low-space alert triggers when min_free_gb exceeds actual free space
         json.dump({"min_free_gb": 999999.0}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
         st_low = vod_addons.get_disk_quota_status()
         self.assertTrue(st_low["low"])
@@ -504,22 +503,22 @@ class TestVODFullSuite(unittest.TestCase):
         st_ok = vod_addons.get_disk_quota_status()
         self.assertFalse(st_ok["low"])
 
-        # 2. Verify largest media files sorting
         big_f = os.path.join(vod_addons.MEDIA_DIR, "Movies", "HugeBlockbuster.mp4")
         open(big_f, "wb").write(b"0" * 50000)
         largest = vod_addons.get_largest_media_files(5)
         self.assertEqual(largest[0][0], "Movies/HugeBlockbuster.mp4")
 
-        # 3. HTTP integration test: Web Admin saves quota & displays Disk Quota card
         port = self._free_port()
-        orig_tcp = socketserver.ThreadingTCPServer
-        orig_ttcp = socketserver.ThreadingTCPServer
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = _RealThreadingServer
         def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
         def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
 
         vod_addons._admin_web_started = False
         mock_proc = MagicMock(stdout="", returncode=0)
-        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_tcp),              patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp),              patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_mobile_admin_dashboard(lambda m: None)
             time.sleep(0.35)
 
@@ -531,18 +530,14 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("Disk Quota & Largest Files", dash)
             self.assertIn("HugeBlockbuster.mp4", dash)
 
-
     def test_16_desktop_disk_quota_card_and_sync(self):
-        # Verify Desktop Settings & Boot contains Disk Storage Quota UI and shares .vod_disk_quota.json
         src = open("/home/abbas/vod_addons.py", "r", encoding="utf-8").read()
         self.assertIn("Disk Storage Quota & Largest Media Files", src)
         self.assertIn("save_desktop_disk_quota", src)
 
-        # Simulate saving 50 GB threshold and verify shared state
         json.dump({"min_free_gb": 50.0}, open(os.path.join(self.tmp.name, ".vod_disk_quota.json"), "w"))
         st = vod_addons.get_disk_quota_status()
         self.assertEqual(st["min_free_gb"], 50.0)
-
 
     def test_17_instant_logout_clears_session_and_cookie(self):
         port = self._free_port()
@@ -561,13 +556,13 @@ class TestVODFullSuite(unittest.TestCase):
             op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
             op.open(f"{base}/?u=one_dev&p=123").read()
 
-            # Hit /logout and verify session slot is freed & subsequent request shows login page
+            # Verify slot is occupied by 127.0.0.1 before logout
+            self.assertFalse(vod_addons.check_web_conn_limit("one_dev", "10.88.88.5")[0])
+
+            # Hit /logout and verify session slot is freed immediately
             after_lo = op.open(f"{base}/logout").read().decode("utf-8")
             self.assertIn("Home VOD Login", after_lo)
-
-            # Second IP can immediately claim the freed 1-device slot without waiting
-            ok_next, _ = vod_addons.check_web_conn_limit("one_dev", "10.88.88.5")
-            self.assertTrue(ok_next)
+            self.assertTrue(vod_addons.check_web_conn_limit("one_dev", "10.88.88.5")[0])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
