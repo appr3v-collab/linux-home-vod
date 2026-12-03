@@ -444,8 +444,8 @@ class TestVODFullSuite(unittest.TestCase):
         m3u_p = os.path.join(self.tmp.name, "live_channels.m3u")
         open(m3u_p, "w", encoding="utf-8").write(
             "#EXTM3U\n"
-            "#EXTINF:-1,Working News HD\nhttp://example.org\n"
-            "#EXTINF:-1,Dead Sports Feed\nhttp://example.org\n"
+            "#EXTINF:-1,Working News HD\nhttp://dead.invalid\n"
+            "#EXTINF:-1,Dead Sports Feed\nhttp://dead.invalid\n"
         )
 
         class FakeResp:
@@ -459,10 +459,10 @@ class TestVODFullSuite(unittest.TestCase):
                 return FakeResp(200)
             raise urllib.error.URLError("Connection timed out")
 
-        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+        with patch.object(vod_addons.urllib.request, "urlopen", side_effect=fake_urlopen):
             res = vod_addons.probe_live_channels_sync(timeout_sec=1.0)
-            self.assertTrue(res["http://example.org"])
-            self.assertFalse(res["http://example.org"])
+            self.assertTrue(res["http://dead.invalid"])
+            self.assertFalse(res["http://dead.invalid"])
 
         # Cinema Pro hides offline channel automatically
         port = self._free_port()
