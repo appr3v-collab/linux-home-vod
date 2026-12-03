@@ -3177,9 +3177,20 @@ WantedBy=multi-user.target
     ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=11).pack(side="left", padx=(0, 6))
 
     ttk.Label(iu_row, text="Folders:").pack(side="left", padx=(0, 3))
-    _fld_opts = [""] + get_available_media_folders()
-    iu_fld_cb = ttk.Combobox(iu_row, textvariable=app_ref.iptv_allow_var, values=_fld_opts, width=13, postcommand=lambda: iu_fld_cb.configure(values=[""] + get_available_media_folders()))
-    iu_fld_cb.pack(side="left", padx=(0, 6))
+    _fld_pick_var = tk.StringVar(value="")
+    iu_fld_cb = ttk.Combobox(iu_row, textvariable=_fld_pick_var, values=get_available_media_folders(), width=11, state="readonly", postcommand=lambda: iu_fld_cb.configure(values=get_available_media_folders()))
+    iu_fld_cb.pack(side="left", padx=(0, 2))
+    def _append_picked_folder():
+        sel_f = _fld_pick_var.get().strip()
+        if not sel_f:
+            return
+        cur = [x.strip() for x in app_ref.iptv_allow_var.get().split(",") if x.strip()]
+        if sel_f not in cur:
+            cur.append(sel_f)
+        app_ref.iptv_allow_var.set(", ".join(cur))
+    ttk.Button(iu_row, text="+", width=2, command=_append_picked_folder).pack(side="left", padx=(0, 3))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_allow_var, width=13).pack(side="left", padx=(0, 2))
+    ttk.Button(iu_row, text="✕", width=2, command=lambda: app_ref.iptv_allow_var.set("")).pack(side="left", padx=(0, 6))
     app_ref.iptv_max_var = tk.StringVar(value="2")
     ttk.Label(iu_row, text="Max:").pack(side="left", padx=(0, 2))
     ttk.Combobox(iu_row, textvariable=app_ref.iptv_max_var, values=["1", "2", "3", "5", "0"], width=3, state="readonly").pack(side="left", padx=(0, 6))
@@ -5170,7 +5181,7 @@ def start_mobile_admin_dashboard(log_fn=print):
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
                 in_new = qs.get("inote", [""]).__getitem__(0).strip() or "Viewer"
                 iexp_new = qs.get("iexp", [""]).__getitem__(0).strip()
-                iall_new = qs.get("iall", [""]).__getitem__(0).strip()
+                iall_new = ", ".join([x.strip() for x in qs.get("iall", []) if x.strip()])
                 if iu_new and ip_new:
                     uf_p = os.path.join(HOME, ".vod_iptv_users.json")
                     ulist = _json.load(open(uf_p, "r", encoding="utf-8")) if os.path.exists(uf_p) else []
@@ -5390,7 +5401,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input name="ipw" placeholder="Password" required>
             <input name="inote" placeholder="Label / Note (e.g. Kids Room)">
             <input name="iexp" placeholder="Expiry Date YYYY-MM-DD (optional)">
-            <select name="iall" style="width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;"><option value="">Allowed Folders: All Folders (Full Library)</option>{"".join([f'<option value="{fn}">Folder Only: {fn}</option>' for fn in get_available_media_folders()])}</select>
+            <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin:6px 0;"><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Allowed Folders (check a subset, or leave all unchecked = All Folders):</div><div style="display:flex;flex-wrap:wrap;gap:8px;">{"".join([f'<label style="font-size:12px;color:#e2e8f0;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="iall" value="{fn}" style="width:auto;margin:0;"> 📁 {fn}</label>' for fn in get_available_media_folders()])}</div></div>
             <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">➕ Add / Update IPTV User</button></form>
             {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><button type="button" data-u="{x.get("user","")}" data-p="{x.get("pass","")}" onclick="showUserQR(this.dataset.u, this.dataset.p)" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;border:none;cursor:pointer;font-size:11px;">📱 QR</button><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
 

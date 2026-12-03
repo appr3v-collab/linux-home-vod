@@ -637,8 +637,34 @@ class TestVODFullSuite(unittest.TestCase):
             cj = http.cookiejar.CookieJar()
             op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
             dash = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
-            self.assertIn('<option value="Movies">Folder Only: Movies</option>', dash)
-            self.assertIn('<option value="Series">Folder Only: Series</option>', dash)
+            self.assertIn('name="iall" value="Movies"', dash)
+            self.assertIn('name="iall" value="Series"', dash)
+
+
+    def test_21_multi_folder_subset_selection(self):
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = _RealThreadingServer
+        def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+            op.open(f"{base}/?act=addiptv&iu=subset_u&ipw=999&iall=Movies&iall=Series").read()
+
+            users = json.load(open(os.path.join(self.tmp.name, ".vod_iptv_users.json")))
+            sub_acc = next(u for u in users if u["user"] == "subset_u")
+            self.assertEqual(sub_acc["allowed"], "Movies, Series")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
