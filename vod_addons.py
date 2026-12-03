@@ -3156,7 +3156,9 @@ WantedBy=multi-user.target
     ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Expiration Dates, Folder Permissions & QR Invites)", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
 
     iu_row = ttk.Frame(iu_card, style="Card.TFrame")
-    iu_row.pack(fill="x", pady=(0, 4))
+    iu_row.pack(fill="x", pady=(0, 6))
+    iu_row2 = ttk.Frame(iu_card, style="Card.TFrame")
+    iu_row2.pack(fill="x", pady=(0, 6))
 
     app_ref.iptv_user_var = tk.StringVar()
     app_ref.iptv_pass_var = tk.StringVar()
@@ -3164,22 +3166,26 @@ WantedBy=multi-user.target
     app_ref.iptv_exp_var = tk.StringVar()
     app_ref.iptv_allow_var = tk.StringVar()
 
-    ttk.Label(iu_row, text="User:").pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_user_var, width=11).pack(side="left", padx=(0, 6))
+    # Row 1: User, Pass (+ Dice slot), Note, Expires
+    ttk.Label(iu_row, text="User:").pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_user_var, width=14).pack(side="left", padx=(0, 10))
 
-    ttk.Label(iu_row, text="Pass:").pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_pass_var, width=11).pack(side="left", padx=(0, 6))
+    ttk.Label(iu_row, text="Pass:").pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_pass_var, width=14).pack(side="left", padx=(0, 4))
+    iu_dice_slot = ttk.Frame(iu_row, style="Card.TFrame")
+    iu_dice_slot.pack(side="left", padx=(0, 10))
 
-    ttk.Label(iu_row, text="Note:").pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_note_var, width=11).pack(side="left", padx=(0, 6))
+    ttk.Label(iu_row, text="Note:").pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_note_var, width=14).pack(side="left", padx=(0, 10))
 
-    ttk.Label(iu_row, text="Expires:").pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=11).pack(side="left", padx=(0, 6))
+    ttk.Label(iu_row, text="Expires (YYYY-MM-DD):").pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=12).pack(side="left")
 
-    ttk.Label(iu_row, text="Folders:").pack(side="left", padx=(0, 3))
+    # Row 2: Folders Dropdown + Add/Clear, Max Devices, Save Button
+    ttk.Label(iu_row2, text="Folders:").pack(side="left", padx=(0, 4))
     _fld_pick_var = tk.StringVar(value="")
-    iu_fld_cb = ttk.Combobox(iu_row, textvariable=_fld_pick_var, values=get_available_media_folders(), width=11, state="readonly", postcommand=lambda: iu_fld_cb.configure(values=get_available_media_folders()))
-    iu_fld_cb.pack(side="left", padx=(0, 2))
+    iu_fld_cb = ttk.Combobox(iu_row2, textvariable=_fld_pick_var, values=get_available_media_folders(), width=15, state="readonly", postcommand=lambda: iu_fld_cb.configure(values=get_available_media_folders()))
+    iu_fld_cb.pack(side="left", padx=(0, 3))
     def _append_picked_folder():
         sel_f = _fld_pick_var.get().strip()
         if not sel_f:
@@ -3188,12 +3194,13 @@ WantedBy=multi-user.target
         if sel_f not in cur:
             cur.append(sel_f)
         app_ref.iptv_allow_var.set(", ".join(cur))
-    ttk.Button(iu_row, text="+", width=2, command=_append_picked_folder).pack(side="left", padx=(0, 3))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_allow_var, width=13).pack(side="left", padx=(0, 2))
-    ttk.Button(iu_row, text="✕", width=2, command=lambda: app_ref.iptv_allow_var.set("")).pack(side="left", padx=(0, 6))
+    ttk.Button(iu_row2, text="+ Add", width=6, command=_append_picked_folder).pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row2, textvariable=app_ref.iptv_allow_var, width=20).pack(side="left", padx=(0, 3))
+    ttk.Button(iu_row2, text="✕ Clear", width=7, command=lambda: app_ref.iptv_allow_var.set("")).pack(side="left", padx=(0, 12))
+
     app_ref.iptv_max_var = tk.StringVar(value="2")
-    ttk.Label(iu_row, text="Max:").pack(side="left", padx=(0, 2))
-    ttk.Combobox(iu_row, textvariable=app_ref.iptv_max_var, values=["1", "2", "3", "5", "0"], width=3, state="readonly").pack(side="left", padx=(0, 6))
+    ttk.Label(iu_row2, text="Max Devices:").pack(side="left", padx=(0, 4))
+    ttk.Combobox(iu_row2, textvariable=app_ref.iptv_max_var, values=["1", "2", "3", "5", "0"], width=4, state="readonly").pack(side="left", padx=(0, 12))
 
     u_cols = ("user", "pass", "note", "expires", "allowed", "max")
     utree = ttk.Treeview(iu_card, columns=u_cols, show="headings", height=4)
@@ -3295,8 +3302,8 @@ WantedBy=multi-user.target
         vals = utree.item(sel.__getitem__(0)).__getitem__("values")
         show_qr_popup(app_ref.root, app_ref.ip_var.get(), str(vals.__getitem__(0)), str(vals.__getitem__(1)))
 
-    ttk.Button(iu_row, text="🎲", command=gen_ip_pass, width=3).pack(side="left", padx=(0, 3))
-    ttk.Button(iu_row, text="➕ Save", command=add_iptv_user, width=8, style="Success.TButton").pack(side="left")
+    ttk.Button(iu_dice_slot, text="🎲", command=gen_ip_pass, width=3).pack(side="left")
+    ttk.Button(iu_row2, text="➕ Save User", command=add_iptv_user, width=12, style="Success.TButton").pack(side="left")
 
     u_act_row = ttk.Frame(iu_card, style="Card.TFrame")
     u_act_row.pack(fill="x")
