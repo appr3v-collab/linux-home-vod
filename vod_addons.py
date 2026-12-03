@@ -17,6 +17,40 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def change_iptv_user_password(username, old_pass, new_pass):
+    if not username or not old_pass or not new_pass or len(new_pass.strip()) < 3:
+        return False, "New password must be at least 3 characters."
+    uf = os.path.join(HOME, ".vod_iptv_users.json")
+    if not os.path.exists(uf):
+        return False, "User database not found."
+    try:
+        ulist = _json.load(open(uf, "r", encoding="utf-8"))
+    except Exception:
+        return False, "Could not read user database."
+    for acc in ulist:
+        if acc.get("user") == username:
+            if acc.get("pass") != old_pass:
+                return False, "Current password is incorrect."
+            acc["pass"] = new_pass.strip()
+            _json.dump(ulist, open(uf, "w", encoding="utf-8"), indent=2)
+            return True, "Password updated successfully!"
+    return False, "Admin password can only be changed in Web Admin (:8095)."
+
+def submit_password_reset_request(username, ip_addr=""):
+    u_clean = (username or "").strip()
+    if not u_clean:
+        return False
+    rf = os.path.join(HOME, ".vod_pw_requests.json")
+    try:
+        reqs = _json.load(open(rf, "r", encoding="utf-8")) if os.path.exists(rf) else []
+    except Exception:
+        reqs = []
+    reqs = [r for r in reqs if r.get("user") != u_clean]
+    reqs.insert(0, {"user": u_clean, "ip": ip_addr, "ts": time.strftime("%Y-%m-%d %H:%M")})
+    _json.dump(reqs[:30], open(rf, "w", encoding="utf-8"), indent=2)
+    return True
+
 def get_available_media_folders():
     if not os.path.exists(MEDIA_DIR):
         return []
@@ -1097,7 +1131,11 @@ def start_pro_cinema_player(ip, log_fn):
                 self.end_headers()
                 return "REDIRECT"
             _why = "Invalid username or password"
-            if "u" in qs:
+            if "forgot" in qs and qs.get("forgot", [""]).__getitem__(0).strip():
+                _fu = qs.get("forgot", [""]).__getitem__(0).strip()
+                submit_password_reset_request(_fu, self.client_address[0])
+                err = f'<p style="color:#4ade80;font-size:13px;">✅ Password reset request sent to Admin for <b>{_fu}</b>!</p>'
+            elif "u" in qs:
                 _ok_g, _w_sec = check_login_guard(self.client_address[0], "CinemaPro", u_try)
                 if not _ok_g:
                     _why = f"Too many failed logins — try again in {max(1, _w_sec // 60)} min"
@@ -1114,7 +1152,9 @@ def start_pro_cinema_player(ip, log_fn):
             button{{width:100%;padding:10px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;margin-top:8px}}</style></head>
             <body><form class="box" method="GET" action="/"><h2 style="margin:0 0 12px;color:#38bdf8;">🍿 Home VOD Login</h2>{err}
             <input name="u" placeholder="Username" required><input name="p" type="password" placeholder="Password" required>
-            <button type="submit">Sign In</button></form></body></html>"""
+            <button type="submit">Sign In</button>
+            <div style="margin-top:12px;text-align:center;"><a href="#" onclick="var u=prompt('Enter your IPTV username to request a password reset from Admin:');if(u)location.href='/?forgot='+encodeURIComponent(u);return false;" style="color:#93c5fd;font-size:12px;text-decoration:none;">🔑 Forgot Password? Request Reset</a></div>
+            </form></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -1191,6 +1231,18 @@ def start_pro_cinema_player(ip, log_fn):
                 </div></body></html>""".encode("utf-8"))
                 return
             parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/api/chpw":
+                qs_pw = urllib.parse.parse_qs(parsed_u.query)
+                cur_u = getattr(self, "_cur_user", "")
+                ok_pw, msg_pw = change_iptv_user_password(cur_u, qs_pw.get("old", [""]).__getitem__(0), qs_pw.get("new", [""]).__getitem__(0))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                if ok_pw:
+                    _ntok = hashlib.sha256(f"{cur_u}:{qs_pw.get('new', ['']).__getitem__(0).strip()}:vod_iptv_only".encode()).hexdigest()[:24]
+                    self.send_header("Set-Cookie", f"vod_sess={_ntok}; Path=/; Max-Age=2592000; SameSite=Lax")
+                self.end_headers()
+                self.wfile.write(_json.dumps({"ok": ok_pw, "msg": msg_pw}).encode("utf-8"))
+                return
             if parsed_u.path == "/api/sync":
                 qs_s = urllib.parse.parse_qs(parsed_u.query)
                 cur_u = getattr(self, "_cur_user", "admin")
@@ -1442,7 +1494,7 @@ def start_pro_cinema_player(ip, log_fn):
             button{{background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:bold}}
             .catbtn{{background:#1e293b;border:1px solid #334155}}.catbtn:hover{{background:#2563eb}}</style>
             </head><body><div class="top" style="position:sticky;top:0;z-index:50;background:rgba(15,23,42,.85);backdrop-filter:blur(10px);border-bottom:1px solid #1e293b;"><h2 style="margin:0;color:#38bdf8;font-size:18px;">🍿 Home VOD Cinema Pro</h2>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><span style="background:#1e293b;border:1px solid #334155;color:#38bdf8;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:bold;">👤 {getattr(self, '_cur_user', 'Viewer')}</span><a href="/logout" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;text-decoration:none;font-size:12px;padding:7px 11px;border-radius:8px;">Logout</a></div></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><input type="text" placeholder="Search titles..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.card').forEach(c=>c.style.display=c.dataset.title.includes(q)?'block':'none')"><span style="background:#1e293b;border:1px solid #334155;color:#38bdf8;padding:7px 11px;border-radius:8px;font-size:12px;font-weight:bold;">👤 {getattr(self, '_cur_user', 'Viewer')}</span><button type="button" onclick="var o=prompt('Current Password:');if(!o)return;var n=prompt('New Password (min 3 chars):');if(!n)return;fetch('/api/chpw?old='+encodeURIComponent(o)+'&new='+encodeURIComponent(n)).then(r=>r.json()).then(d=>alert(d.msg))" style="background:#1e293b;border:1px solid #334155;color:#fbbf24;font-size:12px;padding:7px 11px;border-radius:8px;">🔑 Password</button><a href="/logout" style="background:#1e293b;border:1px solid #334155;color:#cbd5e1;text-decoration:none;font-size:12px;padding:7px 11px;border-radius:8px;">Logout</a></div></div>
             <div class="cats">{cat_btns}</div><div id="cw-wrap" style="display:none;padding:12px 16px 0;"><h3 style="margin:0 0 8px;color:#38bdf8;font-size:15px;">▶ Continue Watching</h3><div id="cw-row" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div></div>{video_box}<div class="grid">{cards_html or '<p>No videos found in ~/media</p>'}</div>
             <script>
 const vp = document.querySelector("video");
@@ -5195,6 +5247,10 @@ def start_mobile_admin_dashboard(log_fn=print):
                     ulist = [x for x in ulist if x.get("user") != iu_new]
                     ulist.append({"user": iu_new, "pass": ip_new, "note": in_new, "expires": iexp_new, "allowed": iall_new})
                     _json.dump(ulist, open(uf_p, "w", encoding="utf-8"), indent=2)
+                    _rf_p = os.path.join(HOME, ".vod_pw_requests.json")
+                    if os.path.exists(_rf_p):
+                        _rlist = [r for r in _json.load(open(_rf_p, "r", encoding="utf-8")) if r.get("user") != iu_new]
+                        _json.dump(_rlist, open(_rf_p, "w", encoding="utf-8"), indent=2)
                     banner = f"👤 Saved IPTV account '{iu_new}' (Exp: {iexp_new or 'Never'}, Folders: {iall_new or 'All'})!"
             elif act == "deliptv":
                 del_u = qs.get("u", [""]).__getitem__(0).strip()
@@ -5401,6 +5457,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <button type="submit" style="width:100%;background:#2563eb;margin-top:4px;">➕ Add Live Channel</button></form>
             {"".join(tv_rows) or '<p style="color:#94a3b8;margin:4px 0;">No custom Live TV channels yet.</p>'}</div>
 
+            {((lambda _rqs: ('<div class="card" style="border:1px solid #f59e0b;"><h3 style="color:#fbbf24;">📩 Password Reset Requests (' + str(len(_rqs)) + ')</h3>' + ''.join([f'<form method="GET" action="/" style="display:flex;gap:6px;align-items:center;margin:6px 0;"><input type="hidden" name="act" value="addiptv"><input type="hidden" name="iu" value="{r.get("user","")}"><span style="font-size:12px;min-width:95px;">👤 <b>{r.get("user","")}</b></span><input name="ipw" placeholder="New Password" required style="margin:0;padding:7px;"><button type="submit" style="background:#d97706;padding:7px 10px;white-space:nowrap;">Set Pass</button></form>' for r in _rqs]) + '</div>') if _rqs else '')(_json.load(open(os.path.join(HOME, '.vod_pw_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_pw_requests.json')) else []))}
             <div class="card"><h3>👥 IPTV-Only Viewer Accounts (No Admin Access)</h3>
             <p style="font-size:12px;color:#94a3b8;margin:0 0 6px;">Add separate logins for family & guests. Allowed on IPTV (:8080) & Web Player (:8093) only.</p>
             <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addiptv">

@@ -666,5 +666,38 @@ class TestVODFullSuite(unittest.TestCase):
             sub_acc = next(u for u in users if u["user"] == "subset_u")
             self.assertEqual(sub_acc["allowed"], "Movies, Series")
 
+
+    def test_22_iptv_password_change_and_reset_request(self):
+        # 1. Unit test: wrong old password rejected, valid old password updates .vod_iptv_users.json
+        ok_bad, _ = vod_addons.change_iptv_user_password("one_dev", "wrong", "newpass9")
+        self.assertFalse(ok_bad)
+
+        ok_good, _ = vod_addons.change_iptv_user_password("one_dev", "123", "newpass9")
+        self.assertTrue(ok_good)
+        users = json.load(open(os.path.join(self.tmp.name, ".vod_iptv_users.json")))
+        self.assertEqual(next(u for u in users if u["user"] == "one_dev")["pass"], "newpass9")
+
+        # 2. HTTP integration test: user submits /?forgot=one_dev and logs in with new password via /api/chpw
+        port = self._free_port()
+        orig_srv = _RealThreadingServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            forgot_html = urllib.request.urlopen(f"{base}/?forgot=one_dev").read().decode("utf-8")
+            self.assertIn("Password reset request sent to Admin", forgot_html)
+
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=one_dev&p=newpass9").read()
+            ch_res = json.loads(op.open(f"{base}/api/chpw?old=newpass9&new=finalpass77").read().decode("utf-8"))
+            self.assertTrue(ch_res["ok"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
