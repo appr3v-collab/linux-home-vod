@@ -5196,53 +5196,68 @@ def start_mobile_admin_dashboard(log_fn=print):
                     pass
             return u_ok, p_ok
 
-        def check_admin_auth(self):
+        def check_admin_auth(self, post_creds=None):
             import hashlib
             u_ok, p_ok = self.get_creds()
             tok = hashlib.sha256(f"{u_ok}:{p_ok}:vod_shared".encode()).hexdigest()[:24]
+            _cip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0]).replace("::ffff:", "")
+            if urllib.parse.urlparse(self.path).path == "/logout":
+                self.send_response(302)
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "REDIRECT"
             if f"vod_sess={tok}" in self.headers.get("Cookie", ""):
                 return True
-            iu_ok, ip_ok = "iptv", "vod1234"
-            iuf = os.path.join(HOME, ".vod_iptv_user.json")
-            if os.path.exists(iuf):
-                try:
-                    id_d = _json.load(open(iuf, "r", encoding="utf-8"))
-                    iu_ok, ip_ok = id_d.get("user", "iptv"), id_d.get("pass", "vod1234")
-                except Exception:
-                    pass
-            tok_iptv = hashlib.sha256(f"{iu_ok}:{ip_ok}:vod_iptv_only".encode()).hexdigest()[:24]
-            if f"vod_sess={tok_iptv}" in self.headers.get("Cookie", ""):
-                return True
+            ok_g, wait_s = check_login_guard(_cip, "WebAdmin", "")
+            if not ok_g:
+                self.send_response(429)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(f"""<!DOCTYPE html><html><body style="background:#020617;color:#fecaca;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><div style="background:#450a0a;border:1px solid #ef4444;padding:24px;border-radius:14px;max-width:360px;text-align:center;"><h2 style="margin-top:0;color:#f87171;">🔒 Admin Login Locked</h2><p>Too many failed login attempts from <b>{_cip}</b>.</p><p>Try again in <b>{max(1, wait_s // 60)} minute(s)</b>.</p></div></body></html>""".encode("utf-8"))
+                return False
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
-            if u_try == iu_ok and p_try == ip_ok:
-                self.send_response(302)
-                self.send_header("Set-Cookie", f"vod_sess={tok_iptv}; Path=/; Max-Age=2592000")
-                self.send_header("Location", "/")
-                self.end_headers()
-                return "REDIRECT"
-            if u_try == u_ok and p_try == p_ok:
-                self.send_response(302)
-                self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000")
-                self.send_header("Location", "/")
-                self.end_headers()
-                return "REDIRECT"
-            err = '<p style="color:#f87171;font-size:13px;">Invalid admin credentials</p>' if "u" in qs else ""
+            if post_creds:
+                u_try, p_try = post_creds
+                attempted = True
+            else:
+                u_try, p_try = qs.get("u", [""]).__getitem__(0), qs.get("p", [""]).__getitem__(0)
+                attempted = ("u" in qs)
+            if attempted:
+                if u_try == u_ok and p_try == p_ok:
+                    check_login_guard(_cip, "WebAdmin", u_try, success=True)
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"vod_sess={tok}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Location", "/")
+                    self.end_headers()
+                    return "REDIRECT"
+                check_login_guard(_cip, "WebAdmin", u_try, success=False)
+            err = '<p style="color:#f87171;font-size:13px;">Invalid System Admin credentials (IP logged)</p>' if attempted else ""
             html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0f172a"><link rel="manifest" href="/manifest.json"><title>VOD Admin Login</title>
             <style>body{{background:#020617;color:#f8fafc;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}}
             .box{{background:#1e293b;padding:28px;border-radius:14px;width:300px;border:1px solid #334155}}
             input{{width:100%;padding:11px;margin:8px 0;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}}
             button{{width:100%;padding:11px;background:#0284c7;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:8px}}</style></head>
-            <body><form class="box" method="GET" action="/"><h2 style="margin:0 0 12px;color:#38bdf8;">🛠 VOD Admin Panel</h2>{err}
-            <input name="u" placeholder="Admin Username" required><input name="p" type="password" placeholder="Admin Password" required>
+            <body><form class="box" method="POST" action="/"><h2 style="margin:0 0 12px;color:#38bdf8;">🛠 VOD Admin Panel</h2>{err}
+            <input name="u" placeholder="System Admin Username" required><input name="p" type="password" placeholder="System Admin Password" required>
             <button type="submit">Unlock Admin Dashboard</button></form></body></html>"""
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(html.encode("utf-8"))
             return False
 
         def do_POST(self):
+            ctype = self.headers.get("Content-Type", "")
+            clen = int(self.headers.get("Content-Length", "0"))
+            if "application/x-www-form-urlencoded" in ctype and clen > 0:
+                raw_post = self.rfile.read(clen).decode("utf-8", errors="replace")
+                p_qs = urllib.parse.parse_qs(raw_post)
+                self.check_admin_auth(post_creds=(p_qs.get("u", [""]).__getitem__(0), p_qs.get("p", [""]).__getitem__(0)))
+                return
             if self.check_admin_auth() is not True:
                 return
             try:

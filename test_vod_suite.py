@@ -792,5 +792,37 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("WEBVTT", vtt_txt)
             self.assertIn("مرحبا بكم", vtt_txt)
 
+
+    def test_27_admin_login_protection(self):
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = _RealThreadingServer
+        def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            iptv_try = urllib.request.urlopen(f"{base}/?u=one_dev&p=123").read().decode("utf-8")
+            self.assertIn("Invalid System Admin credentials", iptv_try)
+
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            post_data = urllib.parse.urlencode({"u": "admin", "p": "secret123"}).encode("utf-8")
+            dash = op.open(f"{base}/", data=post_data).read().decode("utf-8")
+            self.assertIn("IPTV-Only Viewer Accounts", dash)
+
+            for _ in range(4):
+                urllib.request.urlopen(f"{base}/?u=admin&p=wrong").read()
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"{base}/?u=admin&p=wrong")
+            self.assertEqual(ctx.exception.code, 429)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
