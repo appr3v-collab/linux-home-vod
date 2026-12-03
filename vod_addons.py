@@ -338,6 +338,91 @@ def remove_offline_live_channels():
 
 
 
+
+def get_media_metadata(rel_path):
+    mf = os.path.join(HOME, ".vod_metadata.json")
+    if not rel_path or not os.path.exists(mf):
+        return {}
+    try:
+        db = _json.load(open(mf, "r", encoding="utf-8"))
+        return db.get(rel_path, {})
+    except Exception:
+        return {}
+
+def auto_fetch_missing_posters(max_items=25):
+    import hashlib
+    os.makedirs(POSTER_DIR, exist_ok=True)
+    mf = os.path.join(HOME, ".vod_metadata.json")
+    try:
+        meta_db = _json.load(open(mf, "r", encoding="utf-8")) if os.path.exists(mf) else {}
+    except Exception:
+        meta_db = {}
+    fetched = 0
+    checked = 0
+    if not os.path.exists(MEDIA_DIR):
+        return 0
+    for r, _, files in sorted(os.walk(MEDIA_DIR)):
+        if ".posters" in r:
+            continue
+        for fn in sorted(files):
+            if not fn.lower().endswith(VALID_EXTS):
+                continue
+            rel_p = os.path.relpath(os.path.join(r, fn), MEDIA_DIR).replace("\\", "/")
+            h_key = hashlib.md5(rel_p.encode("utf-8")).hexdigest()
+            poster_out = os.path.join(POSTER_DIR, f"{h_key}.jpg")
+            if os.path.exists(poster_out) and os.path.getsize(poster_out) > 500 and rel_p in meta_db:
+                continue
+            if checked >= max_items:
+                break
+            checked += 1
+            clean_q = re.sub(r"[._\-]+", " ", os.path.splitext(fn)[0])
+            clean_q = re.sub(r"\b(s\d+e\d+|1080p|720p|480p|2160p|4k|x264|x265|hevc|bluray|webrip|web-dl|hdtv)\b", "", clean_q, flags=re.I).strip()
+            if not clean_q:
+                continue
+            img_url = ""
+            info = {"title": clean_q, "year": "", "genre": "", "summary": ""}
+            try:
+                u_it = "https://" + "://apple.com" + urllib.parse.quote(clean_q)
+                req = urllib.request.Request(u_it, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+                if data.get("results"):
+                    it = data["results"][0]
+                    img_url = (it.get("artworkUrl100") or "").replace("100x100bb", "600x600bb")
+                    info["title"] = it.get("trackName") or clean_q
+                    info["year"] = (it.get("releaseDate") or "")[:4]
+                    info["genre"] = it.get("primaryGenreName") or ""
+                    info["summary"] = (it.get("longDescription") or it.get("shortDescription") or "")[:280]
+            except Exception:
+                pass
+            if not img_url:
+                try:
+                    u_tv = "https://" + "://tvmaze.com" + urllib.parse.quote(clean_q)
+                    req2 = urllib.request.Request(u_tv, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req2, timeout=6) as resp2:
+                        tv = _json.loads(resp2.read().decode("utf-8", errors="replace"))
+                    if isinstance(tv, dict) and tv.get("image"):
+                        img_url = tv["image"].get("original") or tv["image"].get("medium") or ""
+                        info["title"] = tv.get("name") or clean_q
+                        info["year"] = (tv.get("premiered") or "")[:4]
+                        info["genre"] = ", ".join(tv.get("genres") or [])
+                        info["summary"] = re.sub(r"<[^>]+>", "", tv.get("summary") or "")[:280]
+                except Exception:
+                    pass
+            if img_url:
+                try:
+                    req_i = urllib.request.Request(img_url, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req_i, timeout=8) as iresp:
+                        raw_img = iresp.read()
+                    if len(raw_img) > 500:
+                        open(poster_out, "wb").write(raw_img)
+                        fetched += 1
+                except Exception:
+                    pass
+            meta_db[rel_p] = info
+    _json.dump(meta_db, open(mf, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    return fetched
+
 def shift_vtt_timestamps(vtt_text, offset_sec=0.0):
     try:
         off = float(offset_sec or 0.0)
@@ -1768,6 +1853,9 @@ def start_pro_cinema_player(ip, log_fn):
                     <span id="sub-off-lbl" style="color:#38bdf8;font-size:12px;font-weight:bold;"></span>
                     {((lambda _nxt: f'<a id="next-ep-btn" href="/?play={urllib.parse.quote(_nxt)}" style="background:#16a34a;color:#fff;padding:6px 12px;border-radius:6px;text-decoration:none;font-weight:bold;font-size:13px;">⏭ Next: {os.path.splitext(os.path.basename(_nxt))[0]}</a>' if _nxt else '')(get_next_episode_rel(play_rel)))}
                     <span style="color:#94a3b8;font-size:12px;margin-left:6px;">Auto-resume enabled</span>
+                  </div>
+                  {((lambda _md: f'<div style="margin-top:8px;padding:8px 10px;background:#0f172a;border-radius:8px;font-size:12px;color:#cbd5e1;"><b style="color:#38bdf8;">{_md.get("title","")}</b> {f"({_md.get(\'year\')})" if _md.get("year") else ""} {f"• {_md.get(\'genre\')}" if _md.get("genre") else ""}<div style="color:#94a3b8;margin-top:3px;">{_md.get("summary","")}</div></div>' if _md.get("summary") or _md.get("year") else '')(get_media_metadata(play_rel)))}
+                  <div style="display:none;">
                   </div>
                   <script>
                     let _subOff=0;
@@ -5685,6 +5773,9 @@ def start_mobile_admin_dashboard(log_fn=print):
                 mgb = float(qs.get("min_gb", ["15"]).__getitem__(0) or 15)
                 _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
                 banner = f"💾 Saved minimum free disk alert threshold ({mgb:.1f} GB)!"
+            elif act == "fetch_posters":
+                cnt_fp = auto_fetch_missing_posters(max_items=25)
+                banner = f"🖼 Fetched {cnt_fp} new cover poster(s) & metadata!"
             elif act == "renew_iptv":
                 ru_name = qs.get("u", [""]).__getitem__(0).strip()
                 rdays = int(qs.get("days", ["30"]).__getitem__(0) or 30)
@@ -5925,7 +6016,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input type="text" placeholder="Search movies, series or audio..." oninput="let q=this.value.toLowerCase();document.querySelectorAll('.mitem').forEach(e=>e.style.display=e.dataset.n.includes(q)?'flex':'none')">
             <div style="max-height:280px;overflow-y:auto;margin-top:6px;">{"".join(media_rows) or '<p style="color:#94a3b8;">No media files found.</p>'}</div></div>
 
-            <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;">📺 Remote Live TV ({len(tv_rows)})</h3><div style="display:flex;gap:4px;"><a href="/?act=checktv" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🩺 Check</a><a href="/?act=clean_dead_tv" style="background:#b91c1c;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🧹 Clean Dead</a></div></div>
+            <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;">📺 Remote Live TV ({len(tv_rows)})</h3><div style="display:flex;gap:4px;"><a href="/?act=fetch_posters" style="background:#7c3aed;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🖼 Fetch Posters</a><a href="/?act=checktv" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🩺 Check</a><a href="/?act=clean_dead_tv" style="background:#b91c1c;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;font-weight:bold;">🧹 Clean Dead</a></div></div>
             <form method="GET" action="/" style="margin-bottom:8px;"><input type="hidden" name="act" value="addtv">
             <input name="cname" placeholder="Channel Name (e.g. Al Jazeera Live)" required>
             <input name="curl" placeholder="Stream URL (http://...m3u8)" required>

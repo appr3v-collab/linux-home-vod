@@ -952,5 +952,38 @@ class TestVODFullSuite(unittest.TestCase):
             vtt_out = op.open(f"{base}/sub.vtt?f=Movies/AllowedFilm.mp4&offset=2.0").read().decode("utf-8")
             self.assertIn("00:00:03.500 --> 00:00:06.000", vtt_out)
 
+
+    def test_34_auto_poster_and_metadata_fetcher(self):
+        fake_itunes = json.dumps({
+            "results": [{
+                "trackName": "Allowed Film",
+                "releaseDate": "2024-05-10T07:00:00Z",
+                "primaryGenreName": "Sci-Fi",
+                "longDescription": "An exciting futuristic adventure.",
+                "artworkUrl100": "https://example.com"
+            }]
+        }).encode("utf-8")
+        fake_jpg = b"\xff\xd8\xff\xe0" + (b"0" * 800)
+
+        class FakeResp:
+            def __init__(self, raw): self.raw = raw
+            def read(self): return self.raw
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+
+        def fake_open(req, timeout=8):
+            if "://apple.com" in req.full_url:
+                return FakeResp(fake_itunes)
+            return FakeResp(fake_jpg)
+
+        with patch.object(vod_addons.urllib.request, "urlopen", side_effect=fake_open):
+            cnt = vod_addons.auto_fetch_missing_posters(max_items=5)
+            self.assertGreaterEqual(cnt, 1)
+
+        md = vod_addons.get_media_metadata("Movies/AllowedFilm.mp4")
+        self.assertEqual(md.get("title"), "Allowed Film")
+        self.assertEqual(md.get("year"), "2024")
+        self.assertEqual(md.get("genre"), "Sci-Fi")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
