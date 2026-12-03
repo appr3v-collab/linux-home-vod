@@ -65,7 +65,7 @@ class TestVODFullSuite(unittest.TestCase):
 
     def test_3_cinema_pro_login_folders_and_http_429(self):
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -161,7 +161,7 @@ class TestVODFullSuite(unittest.TestCase):
 
     def test_6_watch_sync_and_webvtt_subtitles(self):
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -222,7 +222,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         # 2. HTTP integration test: admin generates 24h link, guest watches single video without library access
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -263,7 +263,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         # Verify kicked IP receives HTTP 403 on Cinema Pro (:8093)
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -296,7 +296,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         # 2. HTTP integration test: playing video on Cinema Pro logs event & Web Admin renders & clears it
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -325,7 +325,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         # 2. HTTP integration test: playing locked folder prompts for PIN until unlocked
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -360,7 +360,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         # 2. HTTP integration test: host posts position via /api/party and guest receives synced state
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -391,7 +391,7 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertEqual(fetched["host"], "abbas")
 
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -421,7 +421,7 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertIsNone(vod_addons.get_next_episode_rel("Series/DesertStorm/S01E02.mp4"))
 
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -465,7 +465,7 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertFalse(res[u_dead])
 
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
@@ -541,7 +541,7 @@ class TestVODFullSuite(unittest.TestCase):
 
     def test_17_instant_logout_clears_session_and_cookie(self):
         port = self._free_port()
-        orig_srv = socketserver.ThreadingTCPServer
+        orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
             return orig_srv(("127.0.0.1", port), handler)
 
