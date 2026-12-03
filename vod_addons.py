@@ -1127,6 +1127,28 @@ def start_pro_cinema_player(ip, log_fn):
                 return
             if self.check_web_auth() is not True:
                 return
+            parsed_u = urllib.parse.urlparse(self.path)
+            if parsed_u.path == "/logout":
+                try:
+                    _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
+                    if os.path.exists(_sf_lo):
+                        _sd_lo = _json.load(open(_sf_lo, "r", encoding="utf-8"))
+                        _ips_lo = {self.client_address[0], self.headers.get("X-Forwarded-For", "").split(",")[0].strip(), self.headers.get("X-Real-IP", "").strip()}
+                        for _uk in list(_sd_lo.keys()):
+                            if isinstance(_sd_lo[_uk], dict):
+                                for _ip_x in _ips_lo:
+                                    if _ip_x:
+                                        _sd_lo[_uk].pop(_ip_x, None)
+                        _json.dump(_sd_lo, open(_sf_lo, "w", encoding="utf-8"), indent=2)
+                except Exception:
+                    pass
+                self.send_response(302)
+                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
+                self.send_header("Set-Cookie", "vod_pin=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
             _u_lim = getattr(self, "_cur_user", "")
             _ip_lim = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip() or self.headers.get("X-Real-IP", "").strip() or self.client_address[0])
             if is_ip_kicked(_ip_lim):
@@ -1225,27 +1247,6 @@ def start_pro_cinema_player(ip, log_fn):
                 except Exception:
                     pass
                 self.send_response(204)
-                self.end_headers()
-                return
-            if parsed_u.path == "/logout":
-                try:
-                    _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
-                    if os.path.exists(_sf_lo):
-                        _sd_lo = _json.load(open(_sf_lo, "r", encoding="utf-8"))
-                        _ips_lo = {self.client_address[0], self.headers.get("X-Forwarded-For", "").split(",")[0].strip(), self.headers.get("X-Real-IP", "").strip()}
-                        for _uk in list(_sd_lo.keys()):
-                            if isinstance(_sd_lo[_uk], dict):
-                                for _ip_x in _ips_lo:
-                                    if _ip_x:
-                                        _sd_lo[_uk].pop(_ip_x, None)
-                        _json.dump(_sd_lo, open(_sf_lo, "w", encoding="utf-8"), indent=2)
-                except Exception:
-                    pass
-                self.send_response(302)
-                self.send_header("Set-Cookie", "vod_sess=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
-                self.send_header("Set-Cookie", "vod_pin=deleted; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Location", "/")
                 self.end_headers()
                 return
             if parsed_u.path == "/sub.vtt":
