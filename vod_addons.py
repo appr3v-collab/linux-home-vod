@@ -18,6 +18,43 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def extend_iptv_user_expiry(username, days=30):
+    import datetime as _dt
+    uf = os.path.join(HOME, ".vod_iptv_users.json")
+    if not username or not os.path.exists(uf):
+        return False, ""
+    try:
+        ulist = _json.load(open(uf, "r", encoding="utf-8"))
+    except Exception:
+        return False, ""
+    today = _dt.date.today()
+    new_exp_str = ""
+    found = False
+    for acc in ulist:
+        if acc.get("user") == username:
+            found = True
+            if int(days) <= 0:
+                acc["expires"] = ""
+                new_exp_str = ""
+            else:
+                base_d = today
+                cur_e = (acc.get("expires") or "").strip()
+                if cur_e:
+                    try:
+                        parsed_e = _dt.date.fromisoformat(cur_e)
+                        if parsed_e > today:
+                            base_d = parsed_e
+                    except Exception:
+                        pass
+                new_exp_str = (base_d + _dt.timedelta(days=int(days))).isoformat()
+                acc["expires"] = new_exp_str
+            break
+    if not found:
+        return False, ""
+    _json.dump(ulist, open(uf, "w", encoding="utf-8"), indent=2)
+    return True, new_exp_str
+
 def change_iptv_user_password(username, old_pass, new_pass):
     if not username or not old_pass or not new_pass or len(new_pass.strip()) < 3:
         return False, "New password must be at least 3 characters."
@@ -3534,8 +3571,26 @@ WantedBy=multi-user.target
     ttk.Label(iu_row, text="Note:").pack(side="left", padx=(0, 4))
     ttk.Entry(iu_row, textvariable=app_ref.iptv_note_var, width=14).pack(side="left", padx=(0, 10))
 
-    ttk.Label(iu_row, text="Expires (YYYY-MM-DD):").pack(side="left", padx=(0, 4))
-    ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=12).pack(side="left")
+    ttk.Label(iu_row, text="Expires:").pack(side="left", padx=(0, 4))
+    ttk.Entry(iu_row, textvariable=app_ref.iptv_exp_var, width=11).pack(side="left", padx=(0, 3))
+    def _quick_set_exp(days_add):
+        import datetime as _dt
+        if days_add <= 0:
+            app_ref.iptv_exp_var.set("")
+            return
+        base_d = _dt.date.today()
+        cur_s = app_ref.iptv_exp_var.get().strip()
+        if cur_s:
+            try:
+                pe = _dt.date.fromisoformat(cur_s)
+                if pe > base_d:
+                    base_d = pe
+            except Exception:
+                pass
+        app_ref.iptv_exp_var.set((base_d + _dt.timedelta(days=days_add)).isoformat())
+    ttk.Button(iu_row, text="+30d", width=5, command=lambda: _quick_set_exp(30)).pack(side="left", padx=(0, 2))
+    ttk.Button(iu_row, text="+1y", width=4, command=lambda: _quick_set_exp(365)).pack(side="left", padx=(0, 2))
+    ttk.Button(iu_row, text="∞", width=2, command=lambda: _quick_set_exp(0)).pack(side="left")
 
     # Row 2: Folders Dropdown + Add/Clear, Max Devices, Save Button
     ttk.Label(iu_row2, text="Folders:").pack(side="left", padx=(0, 4))
@@ -5554,6 +5609,11 @@ def start_mobile_admin_dashboard(log_fn=print):
                 mgb = float(qs.get("min_gb", ["15"]).__getitem__(0) or 15)
                 _json.dump({"min_free_gb": mgb}, open(os.path.join(HOME, ".vod_disk_quota.json"), "w", encoding="utf-8"), indent=2)
                 banner = f"💾 Saved minimum free disk alert threshold ({mgb:.1f} GB)!"
+            elif act == "renew_iptv":
+                ru_name = qs.get("u", [""]).__getitem__(0).strip()
+                rdays = int(qs.get("days", ["30"]).__getitem__(0) or 30)
+                ok_rn, n_exp = extend_iptv_user_expiry(ru_name, rdays)
+                banner = f"📅 Extended '{ru_name}' until {n_exp or 'Never'}!" if ok_rn else "⚠️ User not found."
             elif act == "del_mreq":
                 rid_del = qs.get("id", [""]).__getitem__(0)
                 clear_media_request(rid_del)
@@ -5803,7 +5863,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input name="iexp" placeholder="Expiry Date YYYY-MM-DD (optional)">
             <div style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;margin:6px 0;"><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">Allowed Folders (check a subset, or leave all unchecked = All Folders):</div><div style="display:flex;flex-wrap:wrap;gap:8px;">{"".join([f'<label style="font-size:12px;color:#e2e8f0;display:flex;align-items:center;gap:4px;"><input type="checkbox" name="iall" value="{fn}" style="width:auto;margin:0;"> 📁 {fn}</label>' for fn in get_available_media_folders()])}</div></div>
             <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">➕ Add / Update IPTV User</button></form>
-            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><button type="button" data-u="{x.get("user","")}" data-p="{x.get("pass","")}" onclick="showUserQR(this.dataset.u, this.dataset.p)" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;border:none;cursor:pointer;font-size:11px;">📱 QR</button><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
+            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><button type="button" data-u="{x.get("user","")}" data-p="{x.get("pass","")}" onclick="showUserQR(this.dataset.u, this.dataset.p)" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;border:none;cursor:pointer;font-size:11px;">📱 QR</button><a href="/?act=renew_iptv&u={urllib.parse.quote(x.get("user",""))}&days=30" style="background:#0284c7;color:#fff;padding:3px 6px;border-radius:5px;text-decoration:none;font-size:11px;">+30d</a><a href="/?act=renew_iptv&u={urllib.parse.quote(x.get("user",""))}&days=365" style="background:#7c3aed;color:#fff;padding:3px 6px;border-radius:5px;text-decoration:none;font-size:11px;">+1y</a><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
 
             
             <div id="qr-modal" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,.85);z-index:999;align-items:center;justify-content:center;padding:16px;">

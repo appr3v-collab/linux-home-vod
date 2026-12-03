@@ -884,5 +884,25 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertTrue(vod_addons.clear_media_request(reqs[0]["id"]))
         self.assertEqual(len(json.load(open(rf, encoding="utf-8"))), 0)
 
+
+    def test_30_quick_account_renewal(self):
+        import datetime as _dt
+        today = _dt.date.today()
+
+        # 1. Expired account (expired_u = 2020-01-01) renews from today + 30 days
+        ok, new_e = vod_addons.extend_iptv_user_expiry("expired_u", 30)
+        self.assertTrue(ok)
+        self.assertEqual(new_e, (today + _dt.timedelta(days=30)).isoformat())
+
+        # 2. Stacking another +365 days extends from the active future date (+395 days total)
+        ok2, stacked_e = vod_addons.extend_iptv_user_expiry("expired_u", 365)
+        self.assertTrue(ok2)
+        self.assertEqual(stacked_e, (today + _dt.timedelta(days=395)).isoformat())
+
+        # 3. Setting days=0 clears expiration to unlimited (Never)
+        ok3, inf_e = vod_addons.extend_iptv_user_expiry("expired_u", 0)
+        self.assertTrue(ok3)
+        self.assertEqual(inf_e, "")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
