@@ -455,7 +455,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         def fake_urlopen(req, timeout=3.0):
             u = req.full_url if hasattr(req, "full_url") else str(req)
-            if "good.m3u8" in u:
+            if "example.org" in u:
                 return FakeResp(200)
             raise urllib.error.URLError("Connection timed out")
 
