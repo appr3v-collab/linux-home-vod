@@ -113,3 +113,6 @@ Displays your remote Tailscale VPN IP (`100.115.72.123`) and connection state so
 | **📱 Remote QR** | Displays a scannable QR code encoded with your **Tailscale IP (`100.115.72.123`)** for remote phone/tablet setup. |
 | **🍿 Open Web UI** | Opens the **Cinema Pro Web Player (`:8093`)** in your default browser. |
 | **🔗 Connect / Login** | Runs `tailscale up` (or opens the Tailscale login URL) if your server is not yet signed into Tailscale. |
+
+## Web Admin Telemetry Parity
+- Real-time CPU load, memory usage, thermal sensors, and active `ffmpeg` relay counts are also accessible remotely from **Web Admin (`:8095`)** via `/api/telemetry`.

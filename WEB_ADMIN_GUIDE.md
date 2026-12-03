@@ -115,3 +115,6 @@ Creates and manages family/guest viewer logins (`~/.vod_iptv_users.json`) that c
 ## 1-Tap Request Downloads & Auto Poster Fetcher
 - **1-Tap Request Download (`⬇ Download`):** Tap **⬇ Download** next to any item in **🎬 Family Media Requests** to immediately start a background `yt-dlp` download (handling direct URLs or automatic `ytsearch1:` title lookups) and clear the pending request.
 - **Auto Cover Poster & Metadata Fetcher (`🖼 Fetch Posters`):** Tap **🖼 Fetch Posters** in the top action bar to scan `~/media` for missing artwork, download high-resolution cover posters into `~/media/.posters/`, and populate `~/.vod_metadata.json`.
+
+## Live Server Health & Telemetry Strip
+- The top banner of **Web Admin (`:8095`)** displays real-time **CPU Load**, **RAM %**, **CPU Temperature (`°C`)**, **System Uptime**, and **Active `ffmpeg` Relays** backed by `/api/telemetry`.

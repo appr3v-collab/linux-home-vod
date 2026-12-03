@@ -7,7 +7,7 @@
   - `xtream_server.py` — Xtream Codes API & Live TV MPEG-TS relay server (`:8080`).
   - `web_player_daemon.py` — Systemd background service entry point (`vod-webplayer.service`) running `:8091`, `:8092`, `:8093`, `:8095`, and DLNA (`:8200`).
   - `nightly_maintenance.py` — Scheduled poster fetching, media cleanup, and `.tar.gz` config backup rotation.
-  - `test_vod_suite.py` — Automated verification suite (**33 unit & HTTP integration tests**).
+  - `test_vod_suite.py` — Automated verification suite (**34 unit & HTTP integration tests**).
 - **Persistent User & Media Data (`/home/abbas/`):**
   - Media Library: `/home/abbas/media` (subfolders such as `Movies`, `Series`, etc., plus `.posters/`).
   - Config & State JSONs: `~/.vod_iptv_users.json`, `~/.vod_active_sessions.json`, `~/.vod_security.json`, `~/.vod_security.log`, `~/.vod_pw_requests.json`, `~/.vod_push_notify.json`, `~/.vod_disk_quota.json`, `~/.vod_parental.json`, `~/.vod_guest_links.json`, `~/.vod_watch_parties.json`, `~/.vod_watch_history.json`, `~/.vod_live_health.json`, `~/.vod_dlna_folders.json`.
@@ -26,7 +26,7 @@
 ---
 
 ## 3. Maintenance & Testing Workflow
-Before committing any future change, always verify syntax, run all 33 tests, restart `vod-webplayer.service`, and push to `origin main`:
+Before committing any future change, always verify syntax, run all 34 tests, restart `vod-webplayer.service`, and push to `origin main`:
 
 ```bash
 cd /home/abbas/pyProjects/linux-home-vod
@@ -47,7 +47,9 @@ git add -A && git commit -m "Describe change" && git push
 - **1-Tap Account Expiration Renewal (`extend_iptv_user_expiry`):** Extends expired or active viewer accounts by `+30d`, `+1y`, or `∞ Never` in both Desktop Studio and Web Admin (`:8095`).
 - **Library Health & Duplicate Scanner (`scan_media_duplicates_and_broken`):** Flags `<100 KB` corrupt/incomplete video files and duplicate titles across folders in Web Admin (`:8095`) with 1-tap deletion.
 
-## 6. Latest Completed Feature Modules (Tests 32–34)
+## 6. Latest Completed Feature Modules (Tests 32–35)
 - **1-Tap Media Request Downloader (`start_media_request_download` / `/?act=dl_mreq`):** Launches background `yt-dlp` downloads directly from pending items in `~/.vod_media_requests.json` and clears the queue entry.
 - **Live Subtitle Timing Sync (`shift_vtt_timestamps` / `shiftSub()`):** Shifts active HTML5 `VTTCue` start/end timestamps by `±0.5s` in Cinema Pro (`:8093`) and supports server-side `/sub.vtt?offset=` shifting.
 - **Automatic Poster & Metadata Auto-Fill (`auto_fetch_missing_posters` / `get_media_metadata`):** Fetches cover posters into `~/media/.posters/` and stores title, year, genre, and synopsis in `~/.vod_metadata.json`.
+
+- **Live Server Health & Telemetry (`get_server_telemetry` / `/api/telemetry`):** Reads `/proc/meminfo`, `/proc/uptime`, `/sys/class/thermal/thermal_zone0/temp`, `os.getloadavg()`, and active `ffmpeg` relay processes to render the live telemetry strip on `:8095` (`test_35`).

@@ -28,4 +28,9 @@ chmod +x install.sh && ./install.sh
 
 - **Watch Party, Guest Links & Auto-Next ( :8093 ):** Synchronized multi-room Watch Party playback (`/?party=`), 24-hour single-video guest share passes (`/?guest=`), automatic next-episode queuing (`⏭ Next`), and 4-digit Parental PIN folder locks.
 - **Disk Quota Alerts, Watch Analytics & Offline QR ( :8095 ):** Real-time low-disk threshold alerts with top-5 largest file cleanup, playback watch history & top-titles analytics, Live TV dead-channel auto-cleaner, and local offline `/qr.png` invite modals.
-- **Automated Verification Suite ( `test_vod_suite.py` ):** 33 unit and HTTP integration tests covering authentication, brute-force lockouts, device limits, Watch Party sync, WebVTT subtitles, disk quotas, and nightly backup rotation.
+- **Automated Verification Suite ( `test_vod_suite.py` ):** 34 unit and HTTP integration tests covering authentication, brute-force lockouts, device limits, Watch Party sync, WebVTT subtitles, disk quotas, and nightly backup rotation.
+
+### Recent Additions
+- **Live Server Health & Telemetry Strip (`:8095`):** Real-time CPU load, RAM usage %, thermal temperature (`°C`), system uptime, and active `ffmpeg` Live TV relay counter (`/api/telemetry`).
+- **1-Tap Request Downloads & Auto Poster Fetcher (`:8095`):** Launch background `yt-dlp` downloads directly from family title requests (`⬇ Download`) and auto-fetch cover artwork & synopses (`🖼 Fetch Posters`).
+- **Live Subtitle Timing Sync (`:8093`):** Shift Arabic/English subtitle cues by `±0.5s` inside the HTML5 player without editing `.srt` files.

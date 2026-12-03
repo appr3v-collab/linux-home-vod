@@ -36,3 +36,6 @@ This guide describes every input field, toggle option, progress indicator, and b
 ## 2. Download Progress & Action Controls
 * **Progress Bar & Live Status Line:** Displays real-time download percentage, transfer speed (`MB/s`), ETA, and active title.
 * **Start / Cancel Download Controls & Live Output Log:** Starts background `yt-dlp` extraction, auto-generates a `.jpg` cover poster upon completion, and refreshes your Media Library automatically.
+
+## 1-Tap Downloads From Family Media Requests
+- Title requests submitted by viewers in **Cinema Pro (`:8093`)** appear in **Web Admin (`:8095`)** with a **⬇ Download** button that launches `yt-dlp` in the background (supporting direct URLs or automatic `ytsearch1:` title lookups).

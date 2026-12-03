@@ -41,3 +41,6 @@ Displays all devices currently connected to your VOD & IPTV server (`:80`, `:808
 | **✅ Unblock IP** | Opens a list of currently blocked IPs in `UFW` and lets you unblock selected devices with one click. |
 | **📊 Export CSV** | Exports your connected device history, nicknames, and usage stats to a `.csv` spreadsheet file. |
 | **🧹 Clear History** | Clears saved historical device entries while keeping active connections intact. |
+
+## Active Relay & Session Correlation
+- Active `ffmpeg` relay counts shown in **Web Admin (`:8095`)** telemetry correspond directly to live `.m3u8` streams tracked in **Active Devices**.
