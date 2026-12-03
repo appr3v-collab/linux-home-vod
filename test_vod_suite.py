@@ -818,10 +818,12 @@ class TestVODFullSuite(unittest.TestCase):
             dash = op.open(f"{base}/", data=post_data).read().decode("utf-8")
             self.assertIn("IPTV-Only Viewer Accounts", dash)
 
-            for _ in range(4):
-                urllib.request.urlopen(f"{base}/?u=admin&p=wrong").read()
+            for _ in range(5):
+                req_bad = urllib.request.Request(f"{base}/?u=admin&p=wrong", headers={"X-Forwarded-For": "198.51.100.42"})
+                urllib.request.urlopen(req_bad).read()
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(f"{base}/?u=admin&p=wrong")
+                req_ban = urllib.request.Request(f"{base}/?u=admin&p=wrong", headers={"X-Forwarded-For": "198.51.100.42"})
+                urllib.request.urlopen(req_ban)
             self.assertEqual(ctx.exception.code, 429)
 
 if __name__ == "__main__":
