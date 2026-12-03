@@ -1,0 +1,42 @@
+# Linux Home VOD & IPTV Studio — Architecture & Maintenance Handoff
+
+## 1. Project Location & Runtime Layout
+- **Repository & Source Scripts:** `/home/abbas/pyProjects/linux-home-vod/`
+  - `vod_manager.py` — Main iPadOS-inspired Desktop GUI Control Studio (`tkinter` / `ttk`).
+  - `vod_addons.py` — Core backend logic, Cinema Pro Web Player (`:8093`), Mobile Admin Dashboard (`:8095`), security guards, push notifications, disk quota, and desktop tab builders.
+  - `xtream_server.py` — Xtream Codes API & Live TV MPEG-TS relay server (`:8080`).
+  - `web_player_daemon.py` — Systemd background service entry point (`vod-webplayer.service`) running `:8091`, `:8092`, `:8093`, `:8095`, and DLNA (`:8200`).
+  - `nightly_maintenance.py` — Scheduled poster fetching, media cleanup, and `.tar.gz` config backup rotation.
+  - `test_vod_suite.py` — Automated verification suite (**27 unit & HTTP integration tests**).
+- **Persistent User & Media Data (`/home/abbas/`):**
+  - Media Library: `/home/abbas/media` (subfolders such as `Movies`, `Series`, etc., plus `.posters/`).
+  - Config & State JSONs: `~/.vod_iptv_users.json`, `~/.vod_active_sessions.json`, `~/.vod_security.json`, `~/.vod_security.log`, `~/.vod_pw_requests.json`, `~/.vod_push_notify.json`, `~/.vod_disk_quota.json`, `~/.vod_parental.json`, `~/.vod_guest_links.json`, `~/.vod_watch_parties.json`, `~/.vod_watch_history.json`, `~/.vod_live_health.json`, `~/.vod_dlna_folders.json`.
+
+---
+
+## 2. Active Network Ports & Services
+
+| Port | Service | Auth & Key Capabilities |
+| :--- | :--- | :--- |
+| `:8080` / `:80` | `xtream_server.py` + Nginx | Xtream Codes API (`player_api.php`, `get.php`), live `.m3u8` ffmpeg relay, folder permissions, expiration & `max_conn` enforcement. |
+| `:8093` | Cinema Pro Web Player (`ThreadingTCPServer`) | Multi-user login, exact failure reason (`Account expired on YYYY-MM-DD`, lockout timer), self-service `🔑 Password` (`/api/chpw`), `🔑 Forgot Password? Request Reset` (`/?forgot=`), instant `/logout` session slot eviction, multi-language `.ar.srt`/`.en.srt` WebVTT tracks (`/sub.vtt`), Watch Party (`/?party=`), 24h guest links (`/?guest=`), Parental PIN locks, and auto-next episode. |
+| `:8095` | Mobile Admin Dashboard | Hardened System Admin-only `POST` login (`HttpOnly; SameSite=Lax`), 5-strike brute-force lockout (`HTTP 429`), `/logout`, `🔔 Phone Push Alerts` (`ntfy.sh` & Telegram Bot), `📩 Password Reset Requests` approval card, `💾 Disk Quota & Largest Files` cleaner, multi-folder checkbox subset picker, Live TV health probe/cleaner, and offline `/qr.png` user invite modals. |
+| `:8200` | Smart TV DLNA (`minidlna`) | Zero-app TV discovery with Arabic ligature/RTL shaping and folder visibility checklist. |
+
+---
+
+## 3. Maintenance & Testing Workflow
+Before committing any future change, always verify syntax, run all 27 tests, restart `vod-webplayer.service`, and push to `origin main`:
+
+```bash
+cd /home/abbas/pyProjects/linux-home-vod
+python3 -m py_compile vod_addons.py vod_manager.py xtream_server.py test_vod_suite.py
+python3 test_vod_suite.py
+sudo systemctl restart vod-webplayer.service
+git add -A && git commit -m "Describe change" && git push
+```
+
+## 4. Coding & Testing Conventions Established
+- **Pure-ASCII Shell Commands:** Always write edits via `python3 - << 'EOF'` scripts with explicit `assert` checks before writing files.
+- **Path Independence:** Resolve sibling scripts via `os.path.dirname(os.path.abspath(__file__))` (checking `HOME` first for `xtream_server.py` so isolated temp-dir tests work seamlessly).
+- **Concurrency:** `ProCinemaHandler` (`:8093`) uses `ThreadingTCPServer` (`daemon_threads = True`) so `/logout` and API calls never block behind active video range streams.
