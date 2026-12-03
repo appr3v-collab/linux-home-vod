@@ -76,7 +76,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -112,7 +112,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._admin_web_started = False
         mock_proc = MagicMock(stdout="", returncode=0)
-        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_tcp), \
              patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
              patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_mobile_admin_dashboard(lambda m: None)
@@ -172,7 +172,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -233,7 +233,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -274,7 +274,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -307,7 +307,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -336,7 +336,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -371,7 +371,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -402,7 +402,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -432,7 +432,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -476,7 +476,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._v15_player_started = False
         mock_proc = MagicMock(stdout="")
-        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
             time.sleep(0.35)
 
@@ -519,7 +519,7 @@ class TestVODFullSuite(unittest.TestCase):
 
         vod_addons._admin_web_started = False
         mock_proc = MagicMock(stdout="", returncode=0)
-        with patch.object(socketserver, "TCPServer", side_effect=test_tcp),              patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp),              patch.object(subprocess, "run", return_value=mock_proc):
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_tcp),              patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp),              patch.object(subprocess, "run", return_value=mock_proc):
             vod_addons.start_mobile_admin_dashboard(lambda m: None)
             time.sleep(0.35)
 
