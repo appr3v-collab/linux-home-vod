@@ -1232,9 +1232,12 @@ def start_pro_cinema_player(ip, log_fn):
                     _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
                     if os.path.exists(_sf_lo):
                         _sd_lo = _json.load(open(_sf_lo, "r", encoding="utf-8"))
+                        _ips_lo = {self.client_address[0], self.headers.get("X-Forwarded-For", "").split(",")[0].strip(), self.headers.get("X-Real-IP", "").strip()}
                         for _uk in list(_sd_lo.keys()):
                             if isinstance(_sd_lo[_uk], dict):
-                                _sd_lo[_uk].pop(_ip_lim, None)
+                                for _ip_x in _ips_lo:
+                                    if _ip_x:
+                                        _sd_lo[_uk].pop(_ip_x, None)
                         _json.dump(_sd_lo, open(_sf_lo, "w", encoding="utf-8"), indent=2)
                 except Exception:
                     pass
