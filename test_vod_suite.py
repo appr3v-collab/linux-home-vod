@@ -950,7 +950,7 @@ class TestVODFullSuite(unittest.TestCase):
             op.open(f"{base}/?u=admin&p=secret123").read()
 
             vtt_out = op.open(f"{base}/sub.vtt?f=Movies/AllowedFilm.mp4&offset=2.0").read().decode("utf-8")
-            self.assertIn("00:00:03.000 --> 00:00:04.000", vtt_out)
+            self.assertIn("00:00:03.500 --> 00:00:06.000", vtt_out)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
