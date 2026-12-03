@@ -584,5 +584,33 @@ class TestVODFullSuite(unittest.TestCase):
             bad_html = urllib.request.urlopen(f"{base}/?u=one_dev&p=wrongpass").read().decode("utf-8")
             self.assertIn("Invalid username or password", bad_html)
 
+
+    def test_19_web_admin_local_qr_endpoint(self):
+        port = self._free_port()
+        orig_tcp = socketserver.TCPServer
+        orig_ttcp = _RealThreadingServer
+        def test_tcp(addr, handler): return orig_tcp(("127.0.0.1", port), handler)
+        def test_ttcp(addr, handler): return orig_ttcp(("127.0.0.1", port), handler)
+
+        vod_addons._admin_web_started = False
+        mock_proc = MagicMock(stdout="", returncode=0)
+        with patch.object(socketserver, "TCPServer", side_effect=test_tcp), \
+             patch.object(socketserver, "ThreadingTCPServer", side_effect=test_ttcp), \
+             patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_mobile_admin_dashboard(lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            dash = op.open(f"{base}/?u=admin&p=secret123").read().decode("utf-8")
+            self.assertIn("showUserQR(", dash)
+            self.assertNotIn("qrserver.com", dash)
+
+            qr_resp = op.open(f"{base}/qr.png?data=http://127.0.0")
+            self.assertEqual(qr_resp.status, 200)
+            self.assertEqual(qr_resp.headers.get("Content-Type"), "image/png")
+            self.assertTrue(qr_resp.read().startswith(b"\x89PNG"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
