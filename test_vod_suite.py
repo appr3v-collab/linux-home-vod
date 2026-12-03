@@ -442,10 +442,10 @@ class TestVODFullSuite(unittest.TestCase):
 
     def test_14_live_tv_health_and_cleaner(self):
         m3u_p = os.path.join(self.tmp.name, "live_channels.m3u")
+        u_good = "http://good.test"
+        u_dead = "http://dead.test"
         open(m3u_p, "w", encoding="utf-8").write(
-            "#EXTM3U\n"
-            "#EXTINF:-1,Working News HD\nhttp://dead.invalid\n"
-            "#EXTINF:-1,Dead Sports Feed\nhttp://dead.invalid\n"
+            f"#EXTM3U\n#EXTINF:-1,Working News HD\n{u_good}\n#EXTINF:-1,Dead Sports Feed\n{u_dead}\n"
         )
 
         class FakeResp:
@@ -455,16 +455,15 @@ class TestVODFullSuite(unittest.TestCase):
 
         def fake_urlopen(req, timeout=3.0):
             u = req.full_url if hasattr(req, "full_url") else str(req)
-            if "example.org" in u:
+            if "good.test" in u:
                 return FakeResp(200)
             raise urllib.error.URLError("Connection timed out")
 
         with patch.object(vod_addons.urllib.request, "urlopen", side_effect=fake_urlopen):
             res = vod_addons.probe_live_channels_sync(timeout_sec=1.0)
-            self.assertTrue(res["http://dead.invalid"])
-            self.assertFalse(res["http://dead.invalid"])
+            self.assertTrue(res[u_good])
+            self.assertFalse(res[u_dead])
 
-        # Cinema Pro hides offline channel automatically
         port = self._free_port()
         orig_srv = socketserver.TCPServer
         def test_srv(addr, handler):
@@ -483,7 +482,6 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("Working News HD", html)
             self.assertNotIn("Dead Sports Feed", html)
 
-        # Cleaner removes offline channel from live_channels.m3u
         removed = vod_addons.remove_offline_live_channels()
         self.assertEqual(removed, 1)
         m3u_after = open(m3u_p, "r", encoding="utf-8").read()
