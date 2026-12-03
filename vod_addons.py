@@ -100,7 +100,7 @@ def send_admin_push_notification(title, message, async_send=True):
                 pass
         if tg_tok and tg_cid:
             try:
-                u_tg = f"https://telegram.org{tg_tok}/sendMessage"
+                u_tg = "https://" + "api.telegram.org/bot" + tg_tok + "/sendMessage"
                 payload = urllib.parse.urlencode({"chat_id": tg_cid, "text": f"{title}\n{message}"}).encode("utf-8")
                 req_tg = urllib.request.Request(u_tg, data=payload, method="POST")
                 with urllib.request.urlopen(req_tg, timeout=5):
