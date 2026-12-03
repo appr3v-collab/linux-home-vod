@@ -240,6 +240,61 @@ def get_available_media_folders():
             out.append(name)
     return out
 
+
+def get_server_telemetry():
+    cpu_cores = os.cpu_count() or 1
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+    except Exception:
+        load_1m = 0.0
+    mem_total_mb, mem_used_mb, mem_pct = 0, 0, 0
+    try:
+        mi = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for ln in f:
+                parts = ln.split(":")
+                if len(parts) == 2:
+                    mi[parts[0].strip()] = int(parts[1].strip().split()[0])
+        tot_kb = mi.get("MemTotal", 0)
+        avail_kb = mi.get("MemAvailable", mi.get("MemFree", 0))
+        if tot_kb > 0:
+            mem_total_mb = round(tot_kb / 1024)
+            mem_used_mb = round((tot_kb - avail_kb) / 1024)
+            mem_pct = round(((tot_kb - avail_kb) / tot_kb) * 100)
+    except Exception:
+        pass
+    temp_c = None
+    try:
+        t_path = "/sys/class/thermal/thermal_zone0/temp"
+        if os.path.exists(t_path):
+            raw_t = float(open(t_path, "r", encoding="utf-8").read().strip())
+            temp_c = round(raw_t / 1000.0 if raw_t > 1000 else raw_t, 1)
+    except Exception:
+        pass
+    uptime_str = ""
+    try:
+        if os.path.exists("/proc/uptime"):
+            up_sec = int(float(open("/proc/uptime", "r", encoding="utf-8").read().split()[0]))
+            hrs, rem = divmod(up_sec, 3600)
+            mins = rem // 60
+            uptime_str = f"{hrs}h {mins}m"
+    except Exception:
+        pass
+    try:
+        ff_cnt = len([x for x in subprocess.run(["pgrep", "-x", "ffmpeg"], capture_output=True, text=True).stdout.splitlines() if x.strip()])
+    except Exception:
+        ff_cnt = 0
+    return {
+        "cpu_load": load_1m,
+        "cpu_cores": cpu_cores,
+        "mem_used_mb": mem_used_mb,
+        "mem_total_mb": mem_total_mb,
+        "mem_pct": mem_pct,
+        "temp_c": temp_c,
+        "uptime": uptime_str,
+        "ffmpeg_relays": ff_cnt,
+    }
+
 def get_disk_quota_status():
     qf = os.path.join(HOME, ".vod_disk_quota.json")
     min_gb = 15.0
@@ -5612,6 +5667,13 @@ def start_mobile_admin_dashboard(log_fn=print):
             if self.check_admin_auth() is not True:
                 return
             _p_adm = urllib.parse.urlparse(self.path)
+            if _p_adm.path == "/api/telemetry":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(_json.dumps(get_server_telemetry()).encode("utf-8"))
+                return
             if _p_adm.path == "/qr.png":
                 _q_qr = urllib.parse.parse_qs(_p_adm.query)
                 _data_qr = _q_qr.get("data", [""]).__getitem__(0)
