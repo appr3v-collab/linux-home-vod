@@ -4989,6 +4989,24 @@ def start_mobile_admin_dashboard(log_fn=print):
         def do_GET(self):
             if self.check_admin_auth() is not True:
                 return
+            _p_adm = urllib.parse.urlparse(self.path)
+            if _p_adm.path == "/qr.png":
+                _q_qr = urllib.parse.parse_qs(_p_adm.query)
+                _data_qr = _q_qr.get("data", [""]).__getitem__(0)
+                try:
+                    import io as _io, qrcode as _qr_mod
+                    _img = _qr_mod.make(_data_qr)
+                    _buf = _io.BytesIO()
+                    _img.save(_buf, format="PNG")
+                    _raw_png = _buf.getvalue()
+                except Exception:
+                    _raw_png = subprocess.run(["qrencode", "-o", "-", "-s", "6", _data_qr], capture_output=True).stdout
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(_raw_png)
+                return
             parsed = urllib.parse.urlparse(self.path)
             qs = urllib.parse.parse_qs(parsed.query)
             act = qs.get("act", [""]).__getitem__(0)
@@ -5360,8 +5378,27 @@ def start_mobile_admin_dashboard(log_fn=print):
             <input name="iexp" placeholder="Expiry Date YYYY-MM-DD (optional)">
             <input name="iall" placeholder="Allowed Folders (e.g. Kids,Movies — blank=All)">
             <button type="submit" style="width:100%;background:#0284c7;margin-top:4px;">➕ Add / Update IPTV User</button></form>
-            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><a target="_blank" href="https://qrserver.com{urllib.parse.quote(f"http://{host_only}:8080/get.php?username={x.get('user')}&password={x.get('pass')}&type=m3u_plus")}" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">📱 QR</a><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
+            {"".join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:4px;"><span>👤 <b>{x.get("user")}</b> / <code>{x.get("pass")}</code> <span style="color:#94a3b8;">[{x.get("note","Viewer")} • Exp:{x.get("expires") or "∞"}]</span></span><div style="display:flex;gap:4px;"><button type="button" onclick="showUserQR('{x.get('user')}', '{x.get('pass')}')" style="background:#15803d;color:#fff;padding:3px 7px;border-radius:5px;border:none;cursor:pointer;font-size:11px;">📱 QR</button><a href="/?act=deliptv&u={urllib.parse.quote(x.get("user",""))}" style="background:#b91c1c;color:#fff;padding:3px 7px;border-radius:5px;text-decoration:none;font-size:11px;">🗑</a></div></div>' for x in (_json.load(open(os.path.join(HOME, '.vod_iptv_users.json'))) if os.path.exists(os.path.join(HOME, '.vod_iptv_users.json')) else [])])}</div>
 
+            
+            <div id="qr-modal" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,.85);z-index:999;align-items:center;justify-content:center;padding:16px;">
+              <div style="background:#1e293b;border:1px solid #38bdf8;border-radius:14px;padding:20px;max-width:340px;width:100%;text-align:center;">
+                <h3 id="qr-title" style="margin:0 0 8px;color:#38bdf8;">📱 User QR Invite</h3>
+                <p style="font-size:12px;color:#cbd5e1;margin:0 0 10px;">Scan with Phone Camera for Web Cinema (:8093):</p>
+                <img id="qr-web-img" src="" style="width:190px;height:190px;background:#fff;padding:8px;border-radius:10px;margin-bottom:10px;">
+                <div id="qr-creds" style="font-size:12px;color:#94a3b8;background:#0f172a;padding:8px;border-radius:8px;margin-bottom:12px;word-break:break-all;"></div>
+                <button type="button" onclick="document.getElementById('qr-modal').style.display='none'" style="width:100%;background:#334155;">Close</button>
+              </div>
+            </div>
+            <script>
+            function showUserQR(u, pw){{
+              var webUrl = 'http://' + location.hostname + ':8093/?u=' + encodeURIComponent(u) + '&p=' + encodeURIComponent(pw);
+              document.getElementById('qr-title').textContent = '📱 QR Invite: ' + u;
+              document.getElementById('qr-web-img').src = '/qr.png?data=' + encodeURIComponent(webUrl);
+              document.getElementById('qr-creds').textContent = 'User: ' + u + '  |  Pass: ' + pw + '  |  Server: ' + location.hostname + ':8080';
+              document.getElementById('qr-modal').style.display = 'flex';
+            }}
+            </script>
             <div class="card"><h3>🔐 System Admin Credentials (Full Control)</h3>
             <form method="GET" action="/"><input type="hidden" name="act" value="chpass">
             <input name="nu" value="{cur_u}" placeholder="New Username" required>
