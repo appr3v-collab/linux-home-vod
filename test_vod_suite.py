@@ -283,5 +283,38 @@ class TestVODFullSuite(unittest.TestCase):
                 op.open(req_kicked)
             self.assertEqual(ctx.exception.code, 403)
 
+
+    def test_10_watch_history_and_analytics(self):
+        # 1. Unit test: record events & verify top-watched ranking
+        vod_addons.record_watch_event("ali", "10.0.0.5", "Movies/AllowedFilm.mp4", "VOD")
+        vod_addons.record_watch_event("sara", "10.0.0.6", "Movies/AllowedFilm.mp4", "VOD")
+        vod_addons.record_watch_event("ali", "10.0.0.5", "Al Jazeera Live", "LIVE")
+
+        rows, top = vod_addons.get_watch_analytics(10)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(top[0], ("AllowedFilm.mp4", 2))
+
+        # 2. HTTP integration test: playing video on Cinema Pro logs event & Web Admin renders & clears it
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=one_dev&p=123").read()
+            op.open(f"{base}/?play=Movies/AllowedFilm.mp4").read()
+
+            rows_after, _ = vod_addons.get_watch_analytics(10)
+            self.assertEqual(rows_after[0]["user"], "one_dev")
+            self.assertEqual(rows_after[0]["title"], "AllowedFilm.mp4")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

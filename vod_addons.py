@@ -10,6 +10,40 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def record_watch_event(username, ip_addr, title, kind="VOD"):
+    if not title:
+        return
+    hf = os.path.join(HOME, ".vod_watch_history.json")
+    try:
+        rows = _json.load(open(hf, "r", encoding="utf-8")) if os.path.exists(hf) else []
+    except Exception:
+        rows = []
+    rows.insert(0, {
+        "ts": time.strftime("%Y-%m-%d %H:%M"),
+        "user": username or "guest",
+        "ip": ip_addr or "",
+        "title": os.path.basename(title),
+        "kind": kind
+    })
+    _json.dump(rows[:200], open(hf, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+
+def get_watch_analytics(limit=15):
+    hf = os.path.join(HOME, ".vod_watch_history.json")
+    if not os.path.exists(hf):
+        return [], []
+    try:
+        rows = _json.load(open(hf, "r", encoding="utf-8"))
+    except Exception:
+        return [], []
+    counts = {}
+    for r in rows:
+        t = r.get("title", "")
+        if t:
+            counts[t] = counts.get(t, 0) + 1
+    top = sorted(counts.items(), key=lambda x: x[1], reverse=True)[:5]
+    return rows[:limit], top
+
 def kick_client_ip(kip):
     if not kip or not re.match(r"^[0-9a-fA-F.:]+$", kip) or kip.startswith("127."):
         return False
@@ -1066,6 +1100,7 @@ def start_pro_cinema_player(ip, log_fn):
             video_box = ""
             if live_idx_s.isdigit() and int(live_idx_s) < len(live_chs):
                 l_name, l_url = live_chs.__getitem__(int(live_idx_s))
+                record_watch_event(getattr(self, "_cur_user", "admin"), _ip_lim, l_name, "LIVE")
                 try:
                     lw_f = os.path.join(HOME, ".vod_live_watching.json")
                     lw_d = _json.load(open(lw_f, "r", encoding="utf-8")) if os.path.exists(lw_f) else {}
@@ -1089,6 +1124,7 @@ def start_pro_cinema_player(ip, log_fn):
             elif play_rel and not _is_rel_allowed(play_rel):
                 video_box = '<div style="background:#450a0a;padding:16px;border-radius:12px;margin:12px 16px;border:1px solid #ef4444;color:#fecaca;"><strong>🚫 Access Restricted:</strong> Your account does not have permission to view this folder.</div>'
             elif play_rel:
+                record_watch_event(getattr(self, "_cur_user", "admin"), _ip_lim, play_rel, "VOD")
                 v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
                 safe_key = hashlib.md5(play_rel.encode("utf-8")).hexdigest()
                 video_box = f'''
@@ -4780,6 +4816,9 @@ def start_mobile_admin_dashboard(log_fn=print):
                 _json.dump({}, open(os.path.join(HOME, ".vod_security.json"), "w", encoding="utf-8"))
                 _json.dump({}, open(os.path.join(HOME, ".vod_active_sessions.json"), "w", encoding="utf-8"))
                 banner = "🛡️ Unlocked all banned IPs and reset active user device slots!"
+            elif act == "clear_hist":
+                _json.dump([], open(os.path.join(HOME, ".vod_watch_history.json"), "w", encoding="utf-8"))
+                banner = "🧹 Cleared playback watch history!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -4970,6 +5009,8 @@ def start_mobile_admin_dashboard(log_fn=print):
             {"".join([f'<label style="background:#0f172a;border:1px solid #334155;padding:5px 9px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:5px;"><input type="checkbox" name="dlna_f" value="{rf}" style="width:auto;margin:0;" {"checked" if rf in (_json.load(open(os.path.join(HOME, ".vod_dlna_folders.json"))) if os.path.exists(os.path.join(HOME, ".vod_dlna_folders.json")) else ["Movies", "Series"]) else ""}> {rf}</label>' for rf in ([b for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b))] + [f"{b}/{s}" for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b)) for s in sorted(os.listdir(os.path.join(MEDIA_DIR, b))) if not s.startswith(".") and os.path.isdir(os.path.join(MEDIA_DIR, b, s))])])}
             </div>
             <button type="submit" style="width:100%;background:#15803d;">💾 Apply & Rescan Smart TV DLNA</button></form></div>
+
+            {((lambda _hr, _tp: f'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><h3 style="margin:0;">📊 Watch History & Top Titles ({len(_hr)})</h3><a href="/?act=clear_hist" style="background:#334155;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;">🧹 Clear</a></div>' + (f'<div style="margin-bottom:8px;font-size:12px;color:#fbbf24;">🔥 Top: ' + ', '.join([f"{t} ({c}x)" for t, c in _tp]) + '</div>' if _tp else '') + (''.join([f'<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #1e293b;color:#cbd5e1;"><b>{r.get("ts","")}</b> • 👤 {r.get("user","")} • {"📺" if r.get("kind")=="LIVE" else "🎬"} {r.get("title","")}</div>' for r in _hr]) or '<p style="color:#94a3b8;margin:4px 0;font-size:12px;">No playback history recorded yet.</p>') + '</div>')(*get_watch_analytics(12)))}
 
             <div class="card"><h3>⬇ Remote URL Downloader</h3><form method="GET" action="/">
             <input type="hidden" name="act" value="dl">
