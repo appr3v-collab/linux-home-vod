@@ -98,3 +98,11 @@ Creates and manages family/guest viewer logins (`~/.vod_iptv_users.json`) that c
 ## 11. 📺 Smart TV DLNA Folders & Security Quick-Actions
 * **Remote Smart TV DLNA Folder Selector:** Check or uncheck which folders (`Movies`, `Movies/Kids`, `Series`, etc.) are broadcast over DLNA (`:8200`) and tap **💾 Apply & Rescan Smart TV DLNA** from your phone.
 * **🛡️ Unlock Banned IPs & Reset Device Slots:** Clears any brute-force IP lockouts and resets occupied viewer device slots remotely.
+
+## Admin Login Protection & Phone Push Alerts
+- **Hardened Admin-Only Login:** Web Admin (`:8095`) accepts only System Admin credentials over `POST` with `HttpOnly; SameSite=Lax` cookies, `/logout` support, and a 5-strike brute-force lockout (`HTTP 429`).
+- **Phone Push Notifications (`🔔 Phone Push Alerts`):** Configure a free `ntfy.sh` topic or Telegram Bot Token + Chat ID and click **🧪 Test Push**. You will receive instant mobile alerts whenever:
+  1. An IPTV user requests a password reset on `:8093`.
+  2. An external IP triggers a 15-minute brute-force login lockout.
+  3. Free disk space drops below your configured minimum GB threshold.
+- **Offline QR Invites & Multi-Folder Permissions:** Tap **📱 QR** next to any viewer account to open an offline `/qr.png` auto-login QR modal, or check any subset of folders when creating/updating accounts.

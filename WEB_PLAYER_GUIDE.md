@@ -43,3 +43,11 @@ This guide describes every feature, navigation bar control, player mode, and syn
 * **Per-User Max Concurrent Devices (`max_conn`):** Enforces each viewer account's simultaneous device limit (`1`, `2`, `3`, `5`, or `∞`) across both **Cinema Pro Web Player (`:8093`)** and **Xtream Codes IPTV (`:8080`)**, blocking extra devices with `HTTP 429` without interrupting active streams.
 * **Folder & Category Permissions (`allowed`):** Restricts viewer accounts to their assigned folders (e.g., `Movies` or `Movies/Kids`), hiding unauthorized categories, Live TV channels, and blocking direct URL tampering (`/?play=...`).
 * **Brute-Force Login Protection (`~/vod_security.log`):** Automatically locks out any IP for 15 minutes after 5 failed login attempts within 10 minutes on `:8093` and `:8095`.
+
+## Self-Service Password Change & Reset Requests
+- **Change Password (`🔑 Password`):** Logged-in IPTV viewers can click **🔑 Password** in the top bar of Cinema Pro (`:8093`) to update their password immediately without losing their active session.
+- **Forgot Password (`🔑 Forgot Password? Request Reset`):** On the login screen, viewers can submit their username to notify the admin via the Desktop Studio alert banner, Web Admin (`:8095`), and instant phone push notifications.
+- **Clear Login Diagnostics & Instant Logout:** Expired accounts see their exact expiration date (`Account expired on YYYY-MM-DD`), locked IPs see their remaining cooldown, and clicking **Logout** frees the viewer's device slot immediately.
+
+## Multi-Language Subtitles (`AR` / `EN`)
+- Place `<MovieName>.ar.srt` and `<MovieName>.en.srt` alongside any video in `~/media`. Cinema Pro (`:8093`) automatically converts both files to WebVTT (`/sub.vtt`) and lists **Arabic (العربية)** and **English** inside the player's **CC** menu.

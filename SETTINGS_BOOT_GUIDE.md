@@ -88,3 +88,8 @@ Ensures your server survives reboots and runs 24/7 in the background:
 ## 9. 🛡️ Security Audit & Active User Sessions Manager
 * **Live Security & Session Telemetry:** Shows the count of currently locked-out IPs (`~/.vod_security.json`) and occupied simultaneous viewer slots (`~/.vod_active_sessions.json`).
 * **1-Click Recovery Controls:** Includes **↻ Refresh Status**, **🔓 Unlock All Banned IPs**, **♻ Reset Active Device Slots**, and **📜 View Security Log** (`~/vod_security.log`).
+
+## Two-Row Multi-Folder User Management & Live Reset Alerts
+- **Multi-Folder Subset Picker:** Select folders from the live `~/media` dropdown and click **+ Add** to grant a user a specific subset of folders (e.g. `Movies, Series`), or click **✕ Clear** to grant full access.
+- **Live Password Reset Alert Banner:** Whenever a viewer requests a password reset on `:8093`, an amber alert banner appears at the top of **Users & Access** with a dropdown and **🔑 Apply Reset** button.
+- **Disk Storage Quota & Largest Media Files:** Configure your minimum free GB threshold (synced with `:8095`) and inspect or delete your 5 largest media files in one click.
