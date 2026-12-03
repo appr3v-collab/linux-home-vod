@@ -1232,8 +1232,9 @@ def start_pro_cinema_player(ip, log_fn):
                     _sf_lo = os.path.join(HOME, ".vod_active_sessions.json")
                     if os.path.exists(_sf_lo):
                         _sd_lo = _json.load(open(_sf_lo, "r", encoding="utf-8"))
-                        if _u_lim in _sd_lo:
-                            _sd_lo[_u_lim].pop(_ip_lim, None)
+                        for _uk in list(_sd_lo.keys()):
+                            if isinstance(_sd_lo[_uk], dict):
+                                _sd_lo[_uk].pop(_ip_lim, None)
                         _json.dump(_sd_lo, open(_sf_lo, "w", encoding="utf-8"), indent=2)
                 except Exception:
                     pass
