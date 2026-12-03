@@ -538,5 +538,31 @@ class TestVODFullSuite(unittest.TestCase):
         st = vod_addons.get_disk_quota_status()
         self.assertEqual(st["min_free_gb"], 50.0)
 
+
+    def test_17_instant_logout_clears_session_and_cookie(self):
+        port = self._free_port()
+        orig_srv = socketserver.ThreadingTCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "ThreadingTCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=one_dev&p=123").read()
+
+            # Hit /logout and verify session slot is freed & subsequent request shows login page
+            after_lo = op.open(f"{base}/logout").read().decode("utf-8")
+            self.assertIn("Home VOD Login", after_lo)
+
+            # Second IP can immediately claim the freed 1-device slot without waiting
+            ok_next, _ = vod_addons.check_web_conn_limit("one_dev", "10.88.88.5")
+            self.assertTrue(ok_next)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
