@@ -87,7 +87,7 @@ def send_admin_push_notification(title, message, async_send=True):
     def _worker():
         if ntfy_t:
             try:
-                u_n = ntfy_t if ntfy_t.startswith("http") else f"https://ntfy.sh{ntfy_t}"
+                u_n = ntfy_t if ntfy_t.startswith("http") else ("https://" + "ntfy.sh/" + ntfy_t)
                 req = urllib.request.Request(
                     u_n,
                     data=message.encode("utf-8"),
