@@ -136,7 +136,7 @@ class TestVODFullSuite(unittest.TestCase):
 
     def test_5_xtream_api_folders_limits_and_expiration(self):
         port = self._free_port()
-        orig_xt = os.path.join(self.orig_home, "xtream_server.py")
+        orig_xt = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xtream_server.py")
         xt_src = (open(orig_xt, "r", encoding="utf-8").read()
                   .replace("PORT = 8080", f"PORT = {port}", 1)
                   .replace("MEDIA_DIR = os.path.expanduser('~/media')", f"MEDIA_DIR = {vod_addons.MEDIA_DIR!r}", 1))
@@ -531,7 +531,7 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertIn("HugeBlockbuster.mp4", dash)
 
     def test_16_desktop_disk_quota_card_and_sync(self):
-        src = open("/home/abbas/vod_addons.py", "r", encoding="utf-8").read()
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vod_addons.py"), "r", encoding="utf-8").read()
         self.assertIn("Disk Storage Quota & Largest Media Files", src)
         self.assertIn("save_desktop_disk_quota", src)
 
