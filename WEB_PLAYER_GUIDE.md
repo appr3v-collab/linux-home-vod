@@ -55,3 +55,7 @@ This guide describes every feature, navigation bar control, player mode, and syn
 ## 1-Click Subtitle Fetcher & Family Title Requests
 - **Fetch Subtitles (`🌐 Sub (AR)` / `🌐 Sub (EN)`):** While watching any movie on `:8093`, click **🌐 Sub (AR)** or **🌐 Sub (EN)** to search, download, and attach Arabic or English subtitles automatically.
 - **Request a Movie or Show (`🎬 Request Title`):** Tap **🎬 Request Title** in the top bar to submit a movie/series request directly to the Admin's phone and Web Admin dashboard.
+
+## Live Subtitle Timing Sync & Rich Metadata Display
+- **Live Subtitle Cue Sync (`⏪ Sub -0.5s` / `Sub +0.5s ⏩`):** Shift out-of-sync Arabic or English subtitle cues earlier or later in real time inside the HTML5 player without editing `.srt` files on disk (also supported via `/sub.vtt?f=<rel>&offset=<seconds>`).
+- **Rich Movie & Series Synopsis:** Automatically displays fetched release year, genre, and plot summary directly beneath the player when metadata is available (`~/.vod_metadata.json`).

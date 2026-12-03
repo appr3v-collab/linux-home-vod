@@ -72,3 +72,6 @@ Located at the very top of the Media Library tab for visual cover-art browsing:
 
 ## 7. 🌟 TMDB Rich Metadata & Arabic/English Synopsis Fetcher
 * **1-Click TMDB Metadata & Official Posters:** Click **🌟 TMDB Info** in **Media Library Studio** (with `"tmdb_api_key"` set in `~/.vod_config.json`) to fetch official cover art (`~/media/.posters/`) plus Arabic/English plot overviews, release years, and ratings (`~/.vod_tmdb_meta.json`), which appear automatically beneath the video player in **Cinema Pro Web Player (`:8093`)**.
+
+## Automatic Cover Poster & Metadata Enrichment
+- Missing cover artwork and plot metadata (`year`, `genre`, `summary`) can be fetched automatically via **🖼 Fetch Posters** in Web Admin (`:8095`) or `auto_fetch_missing_posters()` in `vod_addons.py`, storing `.jpg` covers in `~/media/.posters/` and metadata in `~/.vod_metadata.json`.

@@ -111,3 +111,7 @@ Creates and manages family/guest viewer logins (`~/.vod_iptv_users.json`) that c
 - **Family Media Requests (`🎬 Family Media Requests`):** View incoming title requests submitted from `:8093` and clear them with **✓ Done** once downloaded.
 - **1-Tap Account Renewal (`+30d` / `+1y`):** Extend any IPTV viewer's expiration date directly from the user list without typing dates manually.
 - **Library Health & Duplicate Scanner (`🧹 Library Health & Duplicate Scanner`):** Automatically detects broken `<100 KB` video files and duplicate copies across folders so you can reclaim storage in one tap.
+
+## 1-Tap Request Downloads & Auto Poster Fetcher
+- **1-Tap Request Download (`⬇ Download`):** Tap **⬇ Download** next to any item in **🎬 Family Media Requests** to immediately start a background `yt-dlp` download (handling direct URLs or automatic `ytsearch1:` title lookups) and clear the pending request.
+- **Auto Cover Poster & Metadata Fetcher (`🖼 Fetch Posters`):** Tap **🖼 Fetch Posters** in the top action bar to scan `~/media` for missing artwork, download high-resolution cover posters into `~/media/.posters/`, and populate `~/.vod_metadata.json`.
