@@ -699,5 +699,19 @@ class TestVODFullSuite(unittest.TestCase):
             ch_res = json.loads(op.open(f"{base}/api/chpw?old=newpass9&new=finalpass77").read().decode("utf-8"))
             self.assertTrue(ch_res["ok"])
 
+
+    def test_23_desktop_pw_reset_alert_and_clear(self):
+        # Verify Desktop UI contains live Password Reset Request banner & clear_password_reset_request works
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vod_addons.py"), "r", encoding="utf-8").read()
+        self.assertIn("Password Reset Request (", src)
+        self.assertIn("apply_desktop_pw_reset", src)
+
+        vod_addons.submit_password_reset_request("one_dev", "192.168.3.50")
+        rf = os.path.join(self.tmp.name, ".vod_pw_requests.json")
+        self.assertEqual(len(json.load(open(rf))), 1)
+
+        self.assertTrue(vod_addons.clear_password_reset_request("one_dev"))
+        self.assertEqual(len(json.load(open(rf))), 0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

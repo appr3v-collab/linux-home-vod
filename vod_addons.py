@@ -51,6 +51,18 @@ def submit_password_reset_request(username, ip_addr=""):
     _json.dump(reqs[:30], open(rf, "w", encoding="utf-8"), indent=2)
     return True
 
+
+def clear_password_reset_request(username):
+    rf = os.path.join(HOME, ".vod_pw_requests.json")
+    if not os.path.exists(rf):
+        return False
+    try:
+        reqs = [r for r in _json.load(open(rf, "r", encoding="utf-8")) if r.get("user") != username]
+        _json.dump(reqs, open(rf, "w", encoding="utf-8"), indent=2)
+        return True
+    except Exception:
+        return False
+
 def get_available_media_folders():
     if not os.path.exists(MEDIA_DIR):
         return []
@@ -3206,7 +3218,82 @@ WantedBy=multi-user.target
 
     iu_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
     iu_card.pack(fill="x", pady=8)
-    ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Expiration Dates, Folder Permissions & QR Invites)", style="Title.TLabel").pack(anchor="w", pady=(0, 8))
+    ttk.Label(iu_card, text="👥 IPTV-Only Viewer Accounts (Expiration Dates, Folder Permissions & QR Invites)", style="Title.TLabel").pack(anchor="w", pady=(0, 6))
+
+    # Live Password Reset Alert Banner & Quick-Reset Bar
+    pwr_bar = tk.Frame(iu_card, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=10, pady=6)
+    pwr_var = tk.StringVar(value="")
+    tk.Label(pwr_bar, textvariable=pwr_var, bg="#451a03", fg="#fde68a", font=("Sans", 9, "bold")).pack(side="left", padx=(0, 8))
+    pwr_user_var = tk.StringVar(value="")
+    pwr_cb = ttk.Combobox(pwr_bar, textvariable=pwr_user_var, width=12, state="readonly")
+    pwr_cb.pack(side="left", padx=(0, 6))
+    pwr_new_var = tk.StringVar(value="")
+    ttk.Entry(pwr_bar, textvariable=pwr_new_var, width=12).pack(side="left", padx=(0, 6))
+
+    _last_pwr_count = [-1]
+    def refresh_pw_reset_banner():
+        rf_d = os.path.join(HOME, ".vod_pw_requests.json")
+        reqs = []
+        if os.path.exists(rf_d):
+            try:
+                reqs = _json.load(open(rf_d, "r", encoding="utf-8"))
+            except Exception:
+                reqs = []
+        if reqs:
+            u_names = [r.get("user", "") for r in reqs if r.get("user")]
+            pwr_cb.configure(values=u_names)
+            if pwr_user_var.get() not in u_names and u_names:
+                pwr_user_var.set(u_names[0])
+            summary = ", ".join([f"{r.get('user')} ({r.get('ts','')})" for r in reqs[:3]])
+            pwr_var.set(f"📩 Password Reset Request ({len(reqs)}): {summary}   New Pass:")
+            if not pwr_bar.winfo_ismapped():
+                pwr_bar.pack(fill="x", pady=(0, 8), before=iu_row)
+            if len(reqs) > _last_pwr_count[0] and _last_pwr_count[0] != -1 and hasattr(app_ref, "show_toast"):
+                app_ref.show_toast(f"📩 Password reset requested by {u_names[0]}!")
+        else:
+            if pwr_bar.winfo_ismapped():
+                pwr_bar.pack_forget()
+        _last_pwr_count[0] = len(reqs)
+
+    def apply_desktop_pw_reset():
+        u_rst = pwr_user_var.get().strip()
+        p_rst = pwr_new_var.get().strip()
+        if not u_rst or not p_rst:
+            messagebox.showwarning("Missing Password", "Select a user and enter a new password.")
+            return
+        try:
+            ulist = _json.load(open(iptv_f, "r", encoding="utf-8"))
+        except Exception:
+            ulist = []
+        updated = False
+        for acc in ulist:
+            if acc.get("user") == u_rst:
+                acc["pass"] = p_rst
+                updated = True
+        if not updated:
+            ulist.append({"user": u_rst, "pass": p_rst, "note": "Reset", "expires": "", "allowed": "", "max_conn": 2})
+        _json.dump(ulist, open(iptv_f, "w", encoding="utf-8"), indent=2)
+        clear_password_reset_request(u_rst)
+        pwr_new_var.set("")
+        refresh_iptv_users()
+        refresh_pw_reset_banner()
+        app_ref.log(f"[PW RESET] Updated password for '{u_rst}' and cleared reset request.")
+        if hasattr(app_ref, "show_toast"):
+            app_ref.show_toast(f"✅ Password reset for {u_rst}!")
+
+    def dismiss_desktop_pw_reset():
+        u_rst = pwr_user_var.get().strip()
+        if u_rst:
+            clear_password_reset_request(u_rst)
+            refresh_pw_reset_banner()
+
+    ttk.Button(pwr_bar, text="🔑 Apply Reset", command=apply_desktop_pw_reset, style="Success.TButton").pack(side="left", padx=(0, 4))
+    ttk.Button(pwr_bar, text="✕ Dismiss", command=dismiss_desktop_pw_reset, width=9).pack(side="left")
+
+    def _poll_pw_resets():
+        if tab_settings.winfo_exists():
+            refresh_pw_reset_banner()
+            tab_settings.after(5000, _poll_pw_resets)
 
     iu_row = ttk.Frame(iu_card, style="Card.TFrame")
     iu_row.pack(fill="x", pady=(0, 6))
@@ -3365,7 +3452,7 @@ WantedBy=multi-user.target
     ttk.Button(u_act_row, text="🗑 Delete User", command=delete_selected_iptv_user, width=14, style="Danger.TButton").pack(side="left", padx=(0, 4))
     ttk.Button(u_act_row, text="↻ Refresh", command=refresh_iptv_users, width=11).pack(side="left")
     refresh_iptv_users()
-    refresh_iptv_users()
+    _poll_pw_resets()
 
     # 2. Systemd Auto-Boot Card with Live Status
     boot_card = ttk.Frame(tab_settings, style="Card.TFrame", padding=14)
