@@ -188,6 +188,36 @@ def clear_media_request(req_id):
     except Exception:
         return False
 
+
+def start_media_request_download(req_id, target_folder="Downloads"):
+    rf = os.path.join(HOME, ".vod_media_requests.json")
+    if not req_id or not os.path.exists(rf):
+        return False, "Request not found."
+    try:
+        items = _json.load(open(rf, "r", encoding="utf-8"))
+    except Exception:
+        return False, "Could not read requests."
+    rec = next((x for x in items if x.get("id") == req_id), None)
+    if not rec:
+        return False, "Request ID not found."
+    raw_t = (rec.get("title") or "").strip()
+    if not raw_t:
+        return False, "Empty request title."
+    dl_target = raw_t if raw_t.startswith(("http://", "https://")) else f"ytsearch1:{raw_t}"
+    out_dir = os.path.join(MEDIA_DIR, target_folder)
+    os.makedirs(out_dir, exist_ok=True)
+    out_tpl = os.path.join(out_dir, "%(title).120s.%(ext)s")
+    log_p = os.path.join(HOME, "ytdlp_web.log")
+    with open(log_p, "a", encoding="utf-8") as lf:
+        lf.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [REQ-DL] Starting: {dl_target}\n")
+        subprocess.Popen(
+            ["yt-dlp", "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b", "--merge-output-format", "mp4", "-o", out_tpl, dl_target],
+            stdout=lf,
+            stderr=subprocess.STDOUT,
+        )
+    clear_media_request(req_id)
+    return True, f"Started background download for '{raw_t}' into {target_folder}/!"
+
 def clear_password_reset_request(username):
     rf = os.path.join(HOME, ".vod_pw_requests.json")
     if not os.path.exists(rf):
@@ -5614,6 +5644,10 @@ def start_mobile_admin_dashboard(log_fn=print):
                 rdays = int(qs.get("days", ["30"]).__getitem__(0) or 30)
                 ok_rn, n_exp = extend_iptv_user_expiry(ru_name, rdays)
                 banner = f"📅 Extended '{ru_name}' until {n_exp or 'Never'}!" if ok_rn else "⚠️ User not found."
+            elif act == "dl_mreq":
+                rid_dl = qs.get("id", [""]).__getitem__(0)
+                ok_dlm, msg_dlm = start_media_request_download(rid_dl)
+                banner = f"⬇ {msg_dlm}" if ok_dlm else f"⚠️ {msg_dlm}"
             elif act == "del_mreq":
                 rid_del = qs.get("id", [""]).__getitem__(0)
                 clear_media_request(rid_del)
@@ -5852,7 +5886,7 @@ def start_mobile_admin_dashboard(log_fn=print):
             <button type="submit" style="width:100%;background:#2563eb;margin-top:4px;">➕ Add Live Channel</button></form>
             {"".join(tv_rows) or '<p style="color:#94a3b8;margin:4px 0;">No custom Live TV channels yet.</p>'}</div>
 
-            {((lambda _mrqs: ('<div class="card" style="border:1px solid #38bdf8;"><h3 style="color:#38bdf8;">🎬 Family Media Requests (' + str(len(_mrqs)) + ')</h3>' + ''.join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:6px;"><span>🎥 <b>{m.get("title","")}</b> <span style="color:#94a3b8;">by {m.get("user","Viewer")} ({m.get("ts","")}) {("• " + m.get("note")) if m.get("note") else ""}</span></span><div style="display:flex;gap:4px;"><a href="/?act=del_mreq&id={urllib.parse.quote(m.get("id",""))}" style="background:#15803d;color:#fff;padding:4px 8px;border-radius:5px;text-decoration:none;font-size:11px;">✓ Done</a></div></div>' for m in _mrqs]) + '</div>') if _mrqs else '')(_json.load(open(os.path.join(HOME, '.vod_media_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_media_requests.json')) else []))}
+            {((lambda _mrqs: ('<div class="card" style="border:1px solid #38bdf8;"><h3 style="color:#38bdf8;">🎬 Family Media Requests (' + str(len(_mrqs)) + ')</h3>' + ''.join([f'<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #334155;font-size:12px;gap:6px;"><span>🎥 <b>{m.get("title","")}</b> <span style="color:#94a3b8;">by {m.get("user","Viewer")} ({m.get("ts","")}) {("• " + m.get("note")) if m.get("note") else ""}</span></span><div style="display:flex;gap:4px;"><a href="/?act=dl_mreq&id={urllib.parse.quote(m.get("id",""))}" style="background:#0284c7;color:#fff;padding:4px 8px;border-radius:5px;text-decoration:none;font-size:11px;">⬇ Download</a><a href="/?act=del_mreq&id={urllib.parse.quote(m.get("id",""))}" style="background:#15803d;color:#fff;padding:4px 8px;border-radius:5px;text-decoration:none;font-size:11px;">✓ Done</a></div></div>' for m in _mrqs]) + '</div>') if _mrqs else '')(_json.load(open(os.path.join(HOME, '.vod_media_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_media_requests.json')) else []))}
             {((lambda _rqs: ('<div class="card" style="border:1px solid #f59e0b;"><h3 style="color:#fbbf24;">📩 Password Reset Requests (' + str(len(_rqs)) + ')</h3>' + ''.join([f'<form method="GET" action="/" style="display:flex;gap:6px;align-items:center;margin:6px 0;"><input type="hidden" name="act" value="addiptv"><input type="hidden" name="iu" value="{r.get("user","")}"><span style="font-size:12px;min-width:95px;">👤 <b>{r.get("user","")}</b></span><input name="ipw" placeholder="New Password" required style="margin:0;padding:7px;"><button type="submit" style="background:#d97706;padding:7px 10px;white-space:nowrap;">Set Pass</button></form>' for r in _rqs]) + '</div>') if _rqs else '')(_json.load(open(os.path.join(HOME, '.vod_pw_requests.json'))) if os.path.exists(os.path.join(HOME, '.vod_pw_requests.json')) else []))}
             <div class="card"><h3>👥 IPTV-Only Viewer Accounts (No Admin Access)</h3>
             <p style="font-size:12px;color:#94a3b8;margin:0 0 6px;">Add separate logins for family & guests. Allowed on IPTV (:8080) & Web Player (:8093) only.</p>

@@ -904,5 +904,24 @@ class TestVODFullSuite(unittest.TestCase):
         self.assertTrue(ok3)
         self.assertEqual(inf_e, "")
 
+
+    def test_32_one_tap_media_request_download(self):
+        vod_addons.submit_media_request("Inception 4K Trailer", requester="one_dev")
+        rf = os.path.join(self.tmp.name, ".vod_media_requests.json")
+        reqs = json.load(open(rf, encoding="utf-8"))
+        rid = reqs[0]["id"]
+
+        with patch.object(subprocess, "Popen") as mock_popen:
+            ok, msg = vod_addons.start_media_request_download(rid)
+            self.assertTrue(ok)
+            self.assertIn("Inception 4K Trailer", msg)
+            mock_popen.assert_called_once()
+            cmd_args = mock_popen.call_args[0][0]
+            self.assertEqual(cmd_args[0], "yt-dlp")
+            self.assertIn("ytsearch1:Inception 4K Trailer", cmd_args)
+
+        # Request should be automatically cleared from pending queue once started
+        self.assertEqual(len(json.load(open(rf, encoding="utf-8"))), 0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
