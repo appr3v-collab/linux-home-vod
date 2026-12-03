@@ -316,5 +316,36 @@ class TestVODFullSuite(unittest.TestCase):
             self.assertEqual(rows_after[0]["user"], "one_dev")
             self.assertEqual(rows_after[0]["title"], "AllowedFilm.mp4")
 
+
+    def test_11_parental_pin_folder_lock(self):
+        # 1. Configure PIN 4321 for 'Series' folder
+        vod_addons.set_parental_cfg("4321", ["Series"])
+        self.assertTrue(vod_addons.is_path_pin_locked("Series/RestrictedShow.mp4"))
+        self.assertFalse(vod_addons.is_path_pin_locked("Movies/AllowedFilm.mp4"))
+
+        # 2. HTTP integration test: playing locked folder prompts for PIN until unlocked
+        port = self._free_port()
+        orig_srv = socketserver.TCPServer
+        def test_srv(addr, handler):
+            return orig_srv(("127.0.0.1", port), handler)
+
+        vod_addons._v15_player_started = False
+        mock_proc = MagicMock(stdout="")
+        with patch.object(socketserver, "TCPServer", side_effect=test_srv), patch.object(subprocess, "run", return_value=mock_proc):
+            vod_addons.start_pro_cinema_player("127.0.0.1", lambda m: None)
+            time.sleep(0.35)
+
+            base = f"http://127.0.0.1:{port}"
+            cj = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+            op.open(f"{base}/?u=admin&p=secret123").read()
+
+            locked_html = op.open(f"{base}/?play=Series/RestrictedShow.mp4").read().decode("utf-8")
+            self.assertIn("Parental PIN Required", locked_html)
+            self.assertNotIn("<video id="vp"", locked_html)
+
+            unlocked_html = op.open(f"{base}/?play=Series/RestrictedShow.mp4&pin=4321").read().decode("utf-8")
+            self.assertIn("<video id="vp"", unlocked_html)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

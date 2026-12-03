@@ -11,6 +11,36 @@ HOME = os.path.expanduser("~")
 
 
 
+
+def get_parental_cfg():
+    pf = os.path.join(HOME, ".vod_parental.json")
+    if os.path.exists(pf):
+        try:
+            return _json.load(open(pf, "r", encoding="utf-8"))
+        except Exception:
+            pass
+    return {"pin": "", "folders": []}
+
+def set_parental_cfg(pin_code, folders_list):
+    pf = os.path.join(HOME, ".vod_parental.json")
+    clean_f = [x.strip().lower().strip("/") for x in folders_list if x.strip()]
+    cfg = {"pin": str(pin_code).strip(), "folders": clean_f}
+    _json.dump(cfg, open(pf, "w", encoding="utf-8"), indent=2)
+    return cfg
+
+def is_path_pin_locked(rel_path):
+    cfg = get_parental_cfg()
+    pin = cfg.get("pin", "")
+    locked_f = cfg.get("folders", [])
+    if not pin or not locked_f or not rel_path:
+        return False
+    rp_l = rel_path.lower().replace("\\", "/")
+    parts = rp_l.split("/")
+    for lf in locked_f:
+        if rp_l.startswith(lf + "/") or lf in parts[:-1]:
+            return True
+    return False
+
 def record_watch_event(username, ip_addr, title, kind="VOD"):
     if not title:
         return
@@ -1123,6 +1153,23 @@ def start_pro_cinema_player(ip, log_fn):
                 </script></div>"""
             elif play_rel and not _is_rel_allowed(play_rel):
                 video_box = '<div style="background:#450a0a;padding:16px;border-radius:12px;margin:12px 16px;border:1px solid #ef4444;color:#fecaca;"><strong>🚫 Access Restricted:</strong> Your account does not have permission to view this folder.</div>'
+            elif play_rel and is_path_pin_locked(play_rel) and f"vod_pin={hashlib.sha256(get_parental_cfg().get('pin','').encode()).hexdigest()[:16]}" not in self.headers.get("Cookie", ""):
+                _pin_try = qs.get("pin", [""]).__getitem__(0).strip()
+                _real_pin = get_parental_cfg().get("pin", "")
+                if _pin_try and _pin_try == _real_pin:
+                    _ptok = hashlib.sha256(_real_pin.encode()).hexdigest()[:16]
+                    self.send_response(302)
+                    self.send_header("Set-Cookie", f"vod_pin={_ptok}; Path=/; Max-Age=3600; SameSite=Lax")
+                    self.send_header("Location", f"/?play={urllib.parse.quote(play_rel)}")
+                    self.end_headers()
+                    return
+                _perr = '<p style="color:#f87171;margin:6px 0;">Incorrect PIN</p>' if _pin_try else ''
+                video_box = f"""<div style="background:#1e293b;padding:20px;border-radius:12px;margin:12px 16px;border:1px solid #f59e0b;max-width:380px;">
+                <h3 style="margin-top:0;color:#fbbf24;">🔐 Parental PIN Required</h3>
+                <p style="font-size:13px;color:#cbd5e1;">Enter the 4-digit PIN to watch <b>{os.path.basename(play_rel)}</b>:</p>{_perr}
+                <form method="GET" action="/"><input type="hidden" name="play" value="{play_rel}">
+                <input type="password" name="pin" maxlength="8" placeholder="••••" required style="width:140px;text-align:center;font-size:18px;letter-spacing:4px;">
+                <button type="submit" style="background:#d97706;margin-left:8px;">Unlock</button></form></div>"""
             elif play_rel:
                 record_watch_event(getattr(self, "_cur_user", "admin"), _ip_lim, play_rel, "VOD")
                 v_url = f"http://{self.headers.get("Host", ip).split(":", 1)[0]}/media/{urllib.parse.quote(play_rel)}"
@@ -4819,6 +4866,11 @@ def start_mobile_admin_dashboard(log_fn=print):
             elif act == "clear_hist":
                 _json.dump([], open(os.path.join(HOME, ".vod_watch_history.json"), "w", encoding="utf-8"))
                 banner = "🧹 Cleared playback watch history!"
+            elif act == "save_pin":
+                p_code = qs.get("pin_code", [""]).__getitem__(0).strip()
+                p_folds = qs.get("pin_folders", [""]).__getitem__(0).split(",")
+                set_parental_cfg(p_code, p_folds)
+                banner = f"🔐 Updated Parental PIN ({'Enabled' if p_code else 'Disabled'})!"
             elif act == "addiptv":
                 iu_new = qs.get("iu", [""]).__getitem__(0).strip()
                 ip_new = qs.get("ipw", [""]).__getitem__(0).strip()
@@ -5009,6 +5061,8 @@ def start_mobile_admin_dashboard(log_fn=print):
             {"".join([f'<label style="background:#0f172a;border:1px solid #334155;padding:5px 9px;border-radius:6px;font-size:12px;display:flex;align-items:center;gap:5px;"><input type="checkbox" name="dlna_f" value="{rf}" style="width:auto;margin:0;" {"checked" if rf in (_json.load(open(os.path.join(HOME, ".vod_dlna_folders.json"))) if os.path.exists(os.path.join(HOME, ".vod_dlna_folders.json")) else ["Movies", "Series"]) else ""}> {rf}</label>' for rf in ([b for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b))] + [f"{b}/{s}" for b in ("Movies", "Series") if os.path.isdir(os.path.join(MEDIA_DIR, b)) for s in sorted(os.listdir(os.path.join(MEDIA_DIR, b))) if not s.startswith(".") and os.path.isdir(os.path.join(MEDIA_DIR, b, s))])])}
             </div>
             <button type="submit" style="width:100%;background:#15803d;">💾 Apply & Rescan Smart TV DLNA</button></form></div>
+
+            {((lambda _pc: f'<div class="card"><h3>🔐 Parental PIN Folder Lock</h3><form method="GET" action="/"><input type="hidden" name="act" value="save_pin"><input name="pin_code" value="{_pc.get("pin","")}" placeholder="4-Digit PIN (blank = off)" maxlength="8"><input name="pin_folders" value="{", ".join(_pc.get("folders",[]))}" placeholder="Locked folders (e.g. Series, Horror)"><button type="submit" style="width:100%;background:#d97706;margin-top:4px;">💾 Save Parental PIN</button></form></div>')(get_parental_cfg()))}
 
             {((lambda _hr, _tp: f'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><h3 style="margin:0;">📊 Watch History & Top Titles ({len(_hr)})</h3><a href="/?act=clear_hist" style="background:#334155;color:#fff;padding:4px 8px;border-radius:6px;text-decoration:none;font-size:11px;">🧹 Clear</a></div>' + (f'<div style="margin-bottom:8px;font-size:12px;color:#fbbf24;">🔥 Top: ' + ', '.join([f"{t} ({c}x)" for t, c in _tp]) + '</div>' if _tp else '') + (''.join([f'<div style="font-size:12px;padding:4px 0;border-bottom:1px solid #1e293b;color:#cbd5e1;"><b>{r.get("ts","")}</b> • 👤 {r.get("user","")} • {"📺" if r.get("kind")=="LIVE" else "🎬"} {r.get("title","")}</div>' for r in _hr]) or '<p style="color:#94a3b8;margin:4px 0;font-size:12px;">No playback history recorded yet.</p>') + '</div>')(*get_watch_analytics(12)))}
 
